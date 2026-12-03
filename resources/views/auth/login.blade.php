@@ -98,9 +98,9 @@
                     <x-input 
                         label="{{ __('auth.email') }}" 
                         name="email" 
-                        type="email" 
+                        type="text" 
                         value="{{ old('email') }}" 
-                        placeholder="namuna@example.com"
+                        placeholder="{{ __('auth.login_placeholder') }}"
                         required 
                         autofocus 
                         class="h-11 sm:h-12"

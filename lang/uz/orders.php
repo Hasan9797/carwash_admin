@@ -26,6 +26,7 @@ return [
     'select_service' => 'Xizmat turini tanlang',
     'washer_worker' => 'Yuvuvchi xodim',
     'select_washer' => 'Yuvuvchini tanlang',
+    'no_washers' => "Sizda hodimlar yo'q",
     'order_price' => 'Zakaz narxi',
     'calculated_price_info' => 'Belgilangan xizmat turi bo\'yicha narx avtomatik chiqadi',
     'comments' => 'Izoh (ixtiyoriy)',

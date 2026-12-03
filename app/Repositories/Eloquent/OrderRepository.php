@@ -30,6 +30,7 @@ class OrderRepository implements OrderRepositoryInterface
             ->when(! empty($filter->categoryId), fn ($q) => $q->where('category_id', $filter->categoryId))
             ->when(! empty($filter->washerId), fn ($q) => $q->where('washer_id', $filter->washerId))
             ->when(! empty($filter->regionId), fn ($q) => $q->where('region_id', $filter->regionId))
+            ->when($filter->forceEmpty, fn ($q) => $q->whereRaw('1 = 0'))
             ->orderBy('id', 'desc')
             ->paginate($filter->perPage);
     }

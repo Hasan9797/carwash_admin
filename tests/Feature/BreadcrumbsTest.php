@@ -35,9 +35,13 @@ test('breadcrumbs render correctly across all inner application pages', function
         'region_id' => $this->region->id,
     ]);
 
+    $operator = User::factory()->operator()->create([
+        'region_id' => $this->region->id,
+    ]);
+
     $pages = [
         ['url' => '/orders', 'crumb' => 'Zakazlar', 'title' => 'Zakazlar'],
-        ['url' => '/orders/create', 'crumb' => 'Yangi zakaz', 'title' => 'Yangi zakaz'],
+        ['url' => '/orders/create', 'crumb' => 'Yangi zakaz', 'title' => 'Yangi zakaz', 'user' => $operator],
         ['url' => '/cars', 'crumb' => 'Kameradagi mashinalar', 'title' => 'Kameradagi mashinalar'],
         ['url' => "/cars/{$car->id}", 'crumb' => '01A777AA', 'title' => '01A777AA'],
         ['url' => '/reports/category', 'crumb' => 'Xizmat turlari', 'title' => 'Xizmat turlari'],
@@ -56,7 +60,8 @@ test('breadcrumbs render correctly across all inner application pages', function
     ];
 
     foreach ($pages as $page) {
-        $response = $this->actingAs($this->admin)->get($page['url']);
+        $actor = $page['user'] ?? $this->admin;
+        $response = $this->actingAs($actor)->get($page['url']);
         $response->assertStatus(200);
         $response->assertSee('aria-label="Breadcrumb"', false);
         $response->assertSee($page['crumb']);

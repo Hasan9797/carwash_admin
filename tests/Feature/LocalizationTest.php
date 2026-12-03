@@ -53,7 +53,7 @@ test('guest sees Cyrillic Uzbek localized texts on login page by default and no 
     $response->assertSee('Тизимга кириш');
     $response->assertSee('Carwash бошқарув панели');
     $response->assertSee('Автомойка жараёнларини бошқариш тизими');
-    $response->assertSee('Email манзили');
+    $response->assertSee('Логин');
     $response->assertSee('Парол');
     $response->assertSee('Кириш');
     $response->assertDontSee('role="listbox"', false);
@@ -88,7 +88,7 @@ test('authenticated user sees Russian UI when locale is set to ru', function () 
 
     $orders->assertStatus(200);
     $orders->assertSee('Заказы');
-    $orders->assertSee('Создать новый заказ');
+    $orders->assertSee('Список заказов');
     $orders->assertSee('В процессе'); // Russian OrderStatus label
 
     // Users index in Russian
@@ -227,7 +227,7 @@ test('locale can be switched to uz_Cyrl and user sees Uzbek Cyrillic UI', functi
 
     $orders->assertStatus(200);
     $orders->assertSee('Заказлар');
-    $orders->assertSee('Янги заказ очиш');
+    $orders->assertSee('Заказлар рўйхати');
     $orders->assertSee('Жараёнда');
     $orders->assertSee('Стандарт ювиш');
     $orders->assertSee('сўм');

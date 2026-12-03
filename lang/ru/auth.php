@@ -5,7 +5,8 @@ declare(strict_types=1);
 return [
     'app_subtitle' => 'Система управления процессами автомойки',
     'app_title' => 'Панель управления Carwash',
-    'email' => 'Адрес эл. почты',
+    'email' => 'Логин',
+    'login_placeholder' => 'Введите логин',
     'failed' => 'Неверное имя пользователя или пароль.',
     'page_title' => 'Вход в систему',
     'password' => 'Некорректный пароль.',

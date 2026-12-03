@@ -17,5 +17,6 @@ final readonly class OrderFilterDTO
         public ?int $washerId = null,
         public ?int $regionId = null,
         public int $perPage = 15,
+        public bool $forceEmpty = false,
     ) {}
 }

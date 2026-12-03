@@ -16,7 +16,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
             'remember' => ['nullable', 'boolean'],
         ];
@@ -25,8 +25,7 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required' => 'Email kiritilishi shart.',
-            'email.email' => 'Email formati noto\'g\'ri.',
+            'email.required' => 'Login kiritilishi shart.',
             'password.required' => 'Parol kiritilishi shart.',
         ];
     }

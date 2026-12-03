@@ -26,6 +26,7 @@ return [
     'select_service' => 'Хизмат турини танланг',
     'washer_worker' => 'Ювувчи ходим',
     'select_washer' => 'Ювувчини танланг',
+    'no_washers' => 'Сизда ходимлар йўқ',
     'order_price' => 'Заказ нархи',
     'calculated_price_info' => 'Белгиланган хизмат тури бўйича нарх автоматик чиқади',
     'comments' => 'Изоҳ (ихтиёрий)',

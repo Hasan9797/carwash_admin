@@ -21,6 +21,22 @@ test('operator and admin can login successfully', function () {
     $this->assertAuthenticatedAs($operator);
 });
 
+test('operator and admin can login using a plain non-email login string', function () {
+    $operator = User::factory()->operator()->create([
+        'email' => 'anvar_op',
+        'password' => Hash::make('secret123'),
+        'is_active' => true,
+    ]);
+
+    $response = $this->post('/login', [
+        'email' => 'anvar_op',
+        'password' => 'secret123',
+    ]);
+
+    $response->assertRedirect('/dashboard');
+    $this->assertAuthenticatedAs($operator);
+});
+
 test('login fails with invalid credentials', function () {
     User::factory()->admin()->create([
         'email' => 'adm@example.com',

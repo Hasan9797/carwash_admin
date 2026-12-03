@@ -141,41 +141,39 @@
                 <!-- 3. Yuvuvchi xodimni tanlash -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <x-select 
-                            label="{{ __('orders.washer_worker') }}" 
-                            name="washer_id" 
-                            required
-                        >
-                            <option value="">{{ __('orders.select_washer') }}...</option>
-                            @foreach($washers as $w)
-                                <option value="{{ $w->id }}" {{ old('washer_id') == $w->id ? 'selected' : '' }}>
-                                    {{ $w->name }} {{ $w->region ? '(' . $w->region->name . ')' : '' }}
-                                </option>
-                            @endforeach
-                        </x-select>
-                    </div>
-
-                    <!-- Filial (Region) -->
-                    <div>
-                        @if(auth()->user()->isAdmin())
+                        @if($washers->isNotEmpty())
                             <x-select 
-                                label="{{ __('common.regions') }}" 
-                                name="region_id" 
+                                label="{{ __('orders.washer_worker') }}" 
+                                name="washer_id" 
                                 required
                             >
-                                @foreach($regions as $r)
-                                    <option value="{{ $r->id }}" {{ old('region_id', auth()->user()->region_id) == $r->id ? 'selected' : '' }}>
-                                        {{ $r->name }}
+                                <option value="">{{ __('orders.select_washer') }}...</option>
+                                @foreach($washers as $w)
+                                    <option value="{{ $w->id }}" {{ old('washer_id') == $w->id ? 'selected' : '' }}>
+                                        {{ $w->name }} {{ $w->region ? '(' . $w->region->name . ')' : '' }}
                                     </option>
                                 @endforeach
                             </x-select>
                         @else
-                            <label class="block text-xs font-medium text-muted mb-1.5">{{ __('common.regions') }}</label>
-                            <div class="bg-surface-2 border border-border rounded-lg px-3.5 py-2 text-sm text-content font-medium">
-                                {{ $operatorRegion?->name ?? __('common.branches') }}
+                            <label class="block text-xs font-medium text-muted mb-1.5">{{ __('orders.washer_worker') }}</label>
+                            <div class="rounded-lg border border-warning/40 bg-warning-soft px-3.5 py-2 text-sm text-warning font-medium">
+                                {{ __('orders.no_washers') }}
                             </div>
-                            <input type="hidden" name="region_id" value="{{ $operatorRegion?->id ?? 1 }}">
                         @endif
+                    </div>
+
+                    <!-- Filial (Region) -->
+                    <div>
+                        <label class="block text-xs font-medium text-muted mb-1.5">{{ __('common.regions') }}</label>
+                        <div class="bg-surface-2 border border-border rounded-lg px-3.5 py-2 text-sm text-content font-medium">
+                            {{ $operatorRegion?->name ?? __('users.unassigned_branch') }}
+                        </div>
+                        @if($operatorRegion)
+                            <input type="hidden" name="region_id" value="{{ $operatorRegion->id }}">
+                        @endif
+                        @error('region_id')
+                            <p class="text-xs text-danger mt-1">{{ $message }}</p>
+                        @enderror
                     </div>
                 </div>
 
@@ -184,7 +182,7 @@
                     <a href="{{ route('orders.index') }}">
                         <x-button variant="secondary">{{ __('common.cancel') }}</x-button>
                     </a>
-                    <x-button type="submit" variant="primary" class="gap-2 px-6">
+                    <x-button type="submit" variant="primary" class="gap-2 px-6" :disabled="$washers->isEmpty() || ! $operatorRegion">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                         </svg>

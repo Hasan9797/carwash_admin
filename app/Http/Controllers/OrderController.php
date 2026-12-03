@@ -8,11 +8,13 @@ use App\DTO\OrderFilterDTO;
 use App\Enums\OrderStatus;
 use App\Http\Requests\OrderCreateRequest;
 use App\Http\Requests\OrderStatusUpdateRequest;
+use App\Models\User;
 use App\Services\CarService;
 use App\Services\CategoryService;
 use App\Services\OrderService;
 use App\Services\RegionService;
 use App\Services\UserService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -39,6 +41,13 @@ class OrderController extends Controller
             }
         }
 
+        $actor = $this->currentActor($request);
+        $isOperator = $actor?->isOperator() ?? false;
+        $regionId = $isOperator
+            ? ($actor->region_id ? (int) $actor->region_id : null)
+            : ($request->filled('region_id') ? (int) $request->input('region_id') : null);
+        $forceEmpty = $isOperator && empty($actor->region_id);
+
         $filter = new OrderFilterDTO(
             search: $request->input('search'),
             status: $status,
@@ -46,13 +55,16 @@ class OrderController extends Controller
             dateTo: $request->input('date_to'),
             categoryId: $request->filled('category_id') ? (int) $request->input('category_id') : null,
             washerId: $request->filled('washer_id') ? (int) $request->input('washer_id') : null,
-            regionId: $request->filled('region_id') ? (int) $request->input('region_id') : null,
+            regionId: $regionId,
             perPage: 15,
+            forceEmpty: $forceEmpty,
         );
 
         $orders = $this->orderService->paginate($filter);
         $categories = $this->categoryService->listActive();
-        $washers = $this->userService->getActiveWashers();
+        $washers = $isOperator
+            ? ($actor->region_id ? $this->userService->getActiveWashers((int) $actor->region_id) : new Collection)
+            : $this->userService->getActiveWashers();
         $regions = $this->regionService->listActive();
 
         return view('orders.index', [
@@ -67,11 +79,16 @@ class OrderController extends Controller
 
     public function create(Request $request): View
     {
-        $operator = $request->user();
+        $creator = $this->currentActor($request);
+        if (! $creator?->isOperator()) {
+            abort(403, 'Faqat operatorlar zakas yaratishi mumkin.');
+        }
+
         $categories = $this->categoryService->listActive();
-        $washers = $this->userService->getActiveWashers($operator?->region_id);
+        $washers = $creator?->region_id
+            ? $this->userService->getActiveWashers((int) $creator->region_id)
+            : new Collection;
         $recentCars = $this->carService->getRecentUnordered(20);
-        $regions = $this->regionService->listActive();
 
         $categoriesPrices = $categories->pluck('price', 'id')->map(fn ($p) => (float) $p)->all();
         $recentCarsData = $recentCars->map(fn ($car) => [
@@ -87,8 +104,7 @@ class OrderController extends Controller
             'recentCars' => $recentCars,
             'recentCarsData' => $recentCarsData,
             'categoriesPrices' => $categoriesPrices,
-            'regions' => $regions,
-            'operatorRegion' => $operator?->region,
+            'operatorRegion' => $creator?->region,
             'selectedCarId' => $request->query('car_id'),
         ]);
     }
@@ -103,6 +119,16 @@ class OrderController extends Controller
 
     public function updateStatus(OrderStatusUpdateRequest $request, int $id): RedirectResponse
     {
+        $actor = $this->currentActor($request);
+        if (! $actor?->isOperator()) {
+            abort(403, "Faqat operatorlar zakas holatini o'zgartirishi mumkin.");
+        }
+
+        $order = $this->orderService->getById($id);
+        if ($order && (! $actor->region_id || $order->region_id !== $actor->region_id)) {
+            abort(403, "Operator faqat o'z filialidagi zakaslar holatini o'zgartirishi mumkin.");
+        }
+
         $updated = $this->orderService->updateStatus($id, $request->getStatus());
 
         if (! $updated) {
@@ -110,5 +136,12 @@ class OrderController extends Controller
         }
 
         return back()->with('success', __('common.order_status_updated'));
+    }
+
+    protected function currentActor(Request $request): ?User
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? $user : null;
     }
 }

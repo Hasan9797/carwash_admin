@@ -38,9 +38,11 @@ Route::middleware(['auth', 'role:admin,operator'])->group(function () {
 
     // Operator ekrani: Orders
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::get('/orders/create', [OrderController::class, 'create'])->name('orders.create');
-    Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
-    Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+    Route::middleware('role:operator')->group(function () {
+        Route::get('/orders/create', [OrderController::class, 'create'])->name('orders.create');
+        Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+    });
 
     // Kameradan o'tgan mashinalar ro'yxati va tafsiloti
     Route::get('/cars', [CarController::class, 'index'])->name('cars.index');

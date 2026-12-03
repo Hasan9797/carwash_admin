@@ -26,6 +26,7 @@ return [
     'select_service' => 'Select service type',
     'washer_worker' => 'Washer Staff',
     'select_washer' => 'Select washer',
+    'no_washers' => 'You have no washers',
     'order_price' => 'Order Total',
     'calculated_price_info' => 'Price is calculated automatically based on selected service',
     'comments' => 'Notes (optional)',

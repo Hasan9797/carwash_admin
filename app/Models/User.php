@@ -11,11 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Cache;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public const string CACHE_KEY_ACTIVE_WASHERS = 'users_active_washers_v2';
 
     protected $fillable = [
         'name',
@@ -43,6 +46,28 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $clearCache = static function (): void {
+            self::clearWashersCache();
+        };
+
+        // Before hooks
+        static::creating($clearCache);
+        static::updating($clearCache);
+        static::deleting($clearCache);
+
+        // After hooks
+        static::created($clearCache);
+        static::updated($clearCache);
+        static::deleted($clearCache);
+    }
+
+    public static function clearWashersCache(): void
+    {
+        Cache::forget(self::CACHE_KEY_ACTIVE_WASHERS);
     }
 
     public function region(): BelongsTo

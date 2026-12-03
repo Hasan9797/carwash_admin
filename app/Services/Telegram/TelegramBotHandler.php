@@ -4,21 +4,26 @@ declare(strict_types=1);
 
 namespace App\Services\Telegram;
 
-use App\DTO\ReportFilterDTO;
 use App\Enums\OrderStatus;
 use App\Models\Order;
+use App\Models\Region;
 use App\Models\User;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Services\OrderService;
-use App\Services\ReportService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class TelegramBotHandler
 {
+    private const string WASHER_LIST_CACHE_PREFIX = 'tg_washer_list_msgs:';
+
+    private const string WASHER_WARN_CACHE_PREFIX = 'tg_washer_warn_msg:';
+
     public function __construct(
         protected TelegramService $telegram,
-        protected ReportService $reportService,
+        protected TelegramReportService $reportService,
+        protected TelegramCalendarService $calendarService,
         protected OrderService $orderService,
         protected OrderRepositoryInterface $orderRepository,
     ) {}
@@ -38,7 +43,7 @@ class TelegramBotHandler
                 return;
             }
         } catch (\Throwable $e) {
-            Log::error('Telegram update processing error: ' . $e->getMessage(), [
+            Log::error('Telegram update processing error: '.$e->getMessage(), [
                 'exception' => $e,
                 'update' => $update,
             ]);
@@ -55,16 +60,21 @@ class TelegramBotHandler
         $text = trim((string) ($message['text'] ?? ''));
         $user = User::query()->where('chat_id', (string) $chatId)->first();
 
-        if (! $user) {
-            $this->sendUnregisteredReply($chatId);
+        if (! $user || ! $user->is_active) {
+            $this->telegram->sendMessage(
+                $chatId,
+                "Sizga ruxsat berilmagan, admin bilan bog'laning",
+                ['remove_keyboard' => true]
+            );
 
             return;
         }
 
-        if (! $user->is_active) {
+        if ($user->isOperator()) {
             $this->telegram->sendMessage(
                 $chatId,
-                "⚠️ Sizning hisobingiz tizimda faolsizlantirilgan. Iltimos, administrator bilan bog'laning."
+                'Bu bot admin va yuvuvchilar uchun',
+                ['remove_keyboard' => true]
             );
 
             return;
@@ -76,123 +86,79 @@ class TelegramBotHandler
             return;
         }
 
-        if ($text === '/help' || $text === 'ℹ️ Yordam') {
-            $this->sendHelp($user, $chatId);
-
-            return;
-        }
-
         if ($user->isAdmin()) {
-            $this->handleAdminCommand($user, $chatId, $text);
+            $this->handleAdminCommand($chatId, $text);
 
             return;
         }
 
         if ($user->isWasher()) {
             $this->handleWasherCommand($user, $chatId, $text);
-
-            return;
-        }
-
-        if ($user->isOperator()) {
-            $this->telegram->sendMessage(
-                $chatId,
-                "Assalomu alaykum, <b>{$user->name}</b>!\nSiz tizimda Operator sifatida ro'yxatdan o'tgansiz.\nBuyurtmalarni ochish va boshqarish uchun veb paneldan foydalaning."
-            );
         }
     }
 
     protected function handleCallbackQuery(array $callbackQuery): void
     {
-        $callbackId = $callbackQuery['id'];
+        $callbackId = (string) ($callbackQuery['id'] ?? '');
         $fromId = $callbackQuery['from']['id'] ?? null;
         $data = (string) ($callbackQuery['data'] ?? '');
         $message = $callbackQuery['message'] ?? null;
         $chatId = $message['chat']['id'] ?? $fromId;
+        $messageId = isset($message['message_id']) ? (int) $message['message_id'] : null;
 
-        $user = User::query()->where('chat_id', (string) $fromId)->first();
+        $lookupChatId = $fromId ?? $chatId;
+        $user = $lookupChatId ? User::query()->where('chat_id', (string) $lookupChatId)->first() : null;
+
         if (! $user || ! $user->is_active) {
-            $this->telegram->answerCallbackQuery($callbackId, "Siz tizimda ro'yxatdan o'tmagansiz!", true);
+            $this->telegram->answerCallbackQuery($callbackId, "Sizga ruxsat berilmagan, admin bilan bog'laning", true);
+
+            return;
+        }
+
+        if ($user->isOperator()) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Bu bot admin va yuvuvchilar uchun', true);
 
             return;
         }
 
         if (str_starts_with($data, 'finish_order_')) {
-            $orderId = (int) substr($data, 13);
-            $order = $this->orderRepository->findById($orderId);
-
-            if (! $order) {
-                $this->telegram->answerCallbackQuery($callbackId, "Zakas topilmadi!", true);
+            if (! $user->isWasher()) {
+                $this->telegram->answerCallbackQuery($callbackId, 'Bu amal faqat yuvuvchilar uchun', true);
 
                 return;
             }
 
-            // Washer tekshiruvi: faqat o'ziga biriktirilgan zakasni yakunlashi mumkin (admin istalganini)
-            if ($user->isWasher() && $order->washer_id !== $user->id) {
-                $this->telegram->answerCallbackQuery($callbackId, "Ushbu zakas sizga biriktirilmagan!", true);
+            $this->handleFinishOrderCallback($user, $chatId, $messageId, $callbackId, $data);
 
-                return;
-            }
-
-            if ($order->status === OrderStatus::DONE) {
-                $this->telegram->answerCallbackQuery($callbackId, "Ushbu zakas allaqachon yakunlangan!");
-
-                return;
-            }
-
-            if ($order->status === OrderStatus::CANCELLED) {
-                $this->telegram->answerCallbackQuery($callbackId, "Ushbu zakas bekor qilingan!", true);
-
-                return;
-            }
-
-            // Agar hali NEW bo'lsa, avval IN_PROGRESS ga, keyin DONE ga o'tkazish
-            if ($order->status === OrderStatus::NEW) {
-                $this->orderService->updateStatus($order->id, OrderStatus::IN_PROGRESS);
-            }
-
-            $success = $this->orderService->updateStatus($order->id, OrderStatus::DONE);
-
-            if ($success) {
-                $this->telegram->answerCallbackQuery($callbackId, "Zakas muvaffaqiyatli yakunlandi! ✅");
-
-                $price = number_format((float) $order->price, 0, '.', ' ');
-                $this->telegram->sendMessage(
-                    $chatId,
-                    "✅ <b>Zakas #{$order->id} ({$order->plate_number}) yakunlandi!</b>\n"
-                    . "💰 Summa: <b>{$price} so'm</b>\n"
-                    . "⏰ Yakunlangan vaqt: " . now()->format('H:i')
-                );
-            } else {
-                $this->telegram->answerCallbackQuery($callbackId, "Zakas holatini o'zgartirib bo'lmadi!", true);
-            }
+            return;
         }
-    }
 
-    protected function sendUnregisteredReply(string|int $chatId): void
-    {
-        $text = "Assalomu alaykum! Siz Carwash tizimida ro'yxatdan o'tmagansiz.\n\n"
-            . "Sizning Telegram Chat ID: <code>{$chatId}</code>\n\n"
-            . "Iltimos, ushbu ID raqamni tizim administratoriga taqdim eting.";
+        if (str_starts_with($data, 'rep:')) {
+            if (! $user->isAdmin()) {
+                $this->telegram->answerCallbackQuery($callbackId, 'Bu amal faqat adminlar uchun', true);
 
-        $this->telegram->sendMessage($chatId, $text);
+                return;
+            }
+
+            $this->handleAdminReportCallback($chatId, $messageId, $callbackId, $data);
+        }
     }
 
     protected function sendStartGreeting(User $user, string|int $chatId): void
     {
+        $name = e($user->name);
+
         if ($user->isAdmin()) {
             $keyboard = [
                 'keyboard' => [
-                    [['text' => '📅 Bugungi hisobot'], ['text' => '📆 Haftalik hisobot']],
-                    [['text' => '🗓 Oylik hisobot'], ['text' => 'ℹ️ Yordam']],
+                    [['text' => '👥 Hodimlar'], ['text' => '🏢 Filiallar']],
+                    [['text' => '📊 Hisobotlar']],
                 ],
                 'resize_keyboard' => true,
             ];
 
-            $text = "Assalomu alaykum, <b>{$user->name}</b>!\n"
-                . "Carwash boshqaruv panelining Telegram botiga xush kelibsiz.\n"
-                . "Siz tizimda <b>Bosh Administrator</b> sifatida ro'yxatdansiz.\n\n"
-                . "Hisobotlarni olish uchun quyidagi tugmalardan birini bosing:";
+            $text = "Assalomu alaykum, <b>{$name}</b>!\n"
+                ."Kerakli bo'limni tanlang:";
 
             $this->telegram->sendMessage($chatId, $text, $keyboard);
 
@@ -202,196 +168,569 @@ class TelegramBotHandler
         if ($user->isWasher()) {
             $keyboard = [
                 'keyboard' => [
-                    [['text' => '🚗 Mening jarayondagi zakaslarim']],
-                    [['text' => 'ℹ️ Yordam']],
+                    [['text' => '📋 Mening zakaslarim']],
                 ],
                 'resize_keyboard' => true,
             ];
 
-            $text = "Assalomu alaykum, <b>{$user->name}</b>!\n"
-                . "Siz tizimda <b>Yuvuvchi</b> sifatida ro'yxatdansiz.\n\n"
-                . "Sizga yangi zakaz biriktirilganda bu yerga xabar yuboriladi.\n"
-                . "Jarayondagi zakaslaringizni ko'rish va yakunlash uchun quyidagi tugmadan foydalaning:";
+            $text = "Assalomu alaykum, <b>{$name}</b>!\n"
+                ."Bugungi zakaslaringizni ko'rish uchun quyidagi tugmani bosing:";
 
             $this->telegram->sendMessage($chatId, $text, $keyboard);
-
-            return;
-        }
-
-        if ($user->isOperator()) {
-            $text = "Assalomu alaykum, <b>{$user->name}</b>!\n"
-                . "Siz tizimda <b>Operator</b> sifatida ro'yxatdansiz.\n\n"
-                . "Buyurtmalarni qabul qilish va boshqarish uchun veb paneldan foydalaning.";
-
-            $this->telegram->sendMessage($chatId, $text);
         }
     }
 
-    protected function sendHelp(User $user, string|int $chatId): void
+    protected function handleWasherCommand(User $user, string|int $chatId, string $text): void
     {
-        if ($user->isAdmin()) {
-            $text = "📋 <b>Administrator buyruqlari:</b>\n\n"
-                . "• <b>Bugungi hisobot</b> — Bugungi kunda bajarilgan zakazlar va tushum\n"
-                . "• <b>Haftalik hisobot</b> — Oxirgi 7 kunlik ko'rsatkichlar\n"
-                . "• <b>Oylik hisobot</b> — Joriy oydagi ko'rsatkichlar\n"
-                . "• /start — Bosh menyuni qayta chiqarish";
-        } elseif ($user->isWasher()) {
-            $text = "📋 <b>Yuvuvchi buyruqlari:</b>\n\n"
-                . "• <b>Mening jarayondagi zakaslarim</b> — Hozir sizga biriktirilgan va tugallanmagan zakaslar ro'yxati\n"
-                . "• Yangi zakaz biriktirilganda darhol xabarnoma keladi va «Zakasni yakunlash» tugmasi chiqadi\n"
-                . "• /start — Bosh menyuni qayta chiqarish";
-        } else {
-            $text = "Carwash boshqaruv tizimi boti. Foydalanish uchun veb-panelga kiring.";
-        }
-
-        $this->telegram->sendMessage($chatId, $text);
-    }
-
-    protected function handleAdminCommand(User $user, string|int $chatId, string $text): void
-    {
-        if ($text === '📅 Bugungi hisobot' || $text === '/today') {
-            $msg = $this->buildReportMessage(
-                'Bugungi',
-                Carbon::today()->startOfDay(),
-                Carbon::today()->endOfDay()
-            );
-            $this->telegram->sendMessage($chatId, $msg);
-
-            return;
-        }
-
-        if ($text === '📆 Haftalik hisobot' || $text === '/weekly') {
-            $msg = $this->buildReportMessage(
-                'Oxirgi 7 kunlik',
-                Carbon::today()->subDays(6)->startOfDay(),
-                Carbon::today()->endOfDay()
-            );
-            $this->telegram->sendMessage($chatId, $msg);
-
-            return;
-        }
-
-        if ($text === '🗓 Oylik hisobot' || $text === '/monthly') {
-            $msg = $this->buildReportMessage(
-                'Joriy oylik',
-                Carbon::now()->startOfMonth()->startOfDay(),
-                Carbon::today()->endOfDay()
-            );
-            $this->telegram->sendMessage($chatId, $msg);
+        if (in_array($text, ['📋 Mening zakaslarim', 'Mening zakaslarim', '/myorders'], true)) {
+            $this->sendWasherTodayOrders($user, $chatId);
 
             return;
         }
 
         $this->telegram->sendMessage(
             $chatId,
-            "Tushunarsiz buyruq. Iltimos, pastdagi menyu tugmalaridan birini tanlang yoki /help buyrug'ini yuboring."
+            'Iltimos, «📋 Mening zakaslarim» tugmasidan foydalaning.'
         );
     }
 
-    protected function handleWasherCommand(User $user, string|int $chatId, string $text): void
+    protected function sendWasherTodayOrders(User $user, string|int $chatId): void
     {
-        if ($text === '🚗 Mening jarayondagi zakaslarim' || $text === '/myorders') {
-            $orders = Order::query()
-                ->with(['category', 'region'])
-                ->where('washer_id', $user->id)
-                ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-                ->orderBy('id', 'desc')
-                ->get();
+        $this->deleteTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX);
+        $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
 
-            if ($orders->isEmpty()) {
-                $this->telegram->sendMessage(
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $todayStart = Carbon::today($timezone)->startOfDay();
+        $todayEnd = Carbon::today($timezone)->endOfDay();
+
+        $orders = Order::query()
+            ->with(['category'])
+            ->where('washer_id', $user->id)
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        if ($orders->isEmpty()) {
+            $res = $this->telegram->sendMessage($chatId, "📋 Bugun uchun sizda zakaslar yo'q.");
+            if (is_array($res) && isset($res['result']['message_id'])) {
+                $this->storeTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX, [(int) $res['result']['message_id']]);
+            }
+
+            return;
+        }
+
+        $sentMessageIds = [];
+
+        foreach ($orders as $order) {
+            $categoryName = e($order->category?->getTranslation('name', 'uz') ?: '—');
+            $createdTime = $order->created_at?->copy()->timezone($timezone)->format('H:i') ?? '—';
+            $plate = e($order->plate_number);
+            $statusLabel = e($order->status->label('uz'));
+
+            $ordText = "🧼 Kategoriya: <b>{$categoryName}</b>\n"
+                ."🕒 Vaqt: {$createdTime}\n"
+                ."🚗 Mashina raqami: <code>{$plate}</code>\n"
+                ."📌 Holati: <b>{$statusLabel}</b>";
+
+            $isUnfinished = in_array($order->status, [OrderStatus::NEW, OrderStatus::IN_PROGRESS], true);
+            $markup = $isUnfinished
+                ? [
+                    'inline_keyboard' => [
+                        [
+                            [
+                                'text' => '✅ Yakunlash',
+                                'callback_data' => "finish_order_{$order->id}",
+                            ],
+                        ],
+                    ],
+                ]
+                : [];
+
+            $res = $this->telegram->sendMessage($chatId, $ordText, $markup);
+            if (is_array($res) && isset($res['result']['message_id'])) {
+                $sentMessageIds[] = (int) $res['result']['message_id'];
+            }
+        }
+
+        if ($sentMessageIds !== []) {
+            $this->storeTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX, $sentMessageIds);
+        }
+    }
+
+    protected function handleFinishOrderCallback(
+        User $user,
+        string|int $chatId,
+        ?int $messageId,
+        string $callbackId,
+        string $data
+    ): void {
+        $orderId = (int) substr($data, 13);
+        $order = $this->orderRepository->findById($orderId);
+
+        if (! $order) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Zakas topilmadi!', true);
+
+            return;
+        }
+
+        if ($order->washer_id !== $user->id) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Ushbu zakas sizga biriktirilmagan!', true);
+
+            return;
+        }
+
+        if ($order->status === OrderStatus::DONE) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Bu zakas allaqachon yakunlangan', true);
+
+            return;
+        }
+
+        if ($order->status === OrderStatus::CANCELLED) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Bu zakas bekor qilingan', true);
+
+            return;
+        }
+
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $now = Carbon::now($timezone);
+        $createdAt = $order->created_at?->copy()->timezone($timezone);
+
+        if ($createdAt && $createdAt->copy()->addMinutes(10)->gt($now)) {
+            $this->telegram->answerCallbackQuery($callbackId);
+            $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
+
+            $warnRes = $this->telegram->sendMessage(
+                $chatId,
+                "⏳ 10 daqiqa o'tmasdan yakunlay olmaysiz"
+            );
+
+            if (is_array($warnRes) && isset($warnRes['result']['message_id'])) {
+                $this->storeTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX, [(int) $warnRes['result']['message_id']]);
+            }
+
+            return;
+        }
+
+        if ($order->status === OrderStatus::NEW) {
+            $this->orderService->updateStatus($order->id, OrderStatus::IN_PROGRESS);
+        }
+
+        $success = $this->orderService->updateStatus($order->id, OrderStatus::DONE);
+
+        if (! $success) {
+            $this->telegram->answerCallbackQuery($callbackId, "Zakas holatini o'zgartirib bo'lmadi!", true);
+
+            return;
+        }
+
+        $this->telegram->answerCallbackQuery($callbackId, 'Zakas yakunlandi ✅');
+
+        $deletedIds = $this->deleteTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX);
+        $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
+
+        if ($messageId !== null && ! in_array($messageId, $deletedIds, true)) {
+            $this->telegram->deleteMessage($chatId, $messageId);
+        }
+
+        $plate = e($order->plate_number);
+        $this->telegram->sendMessage(
+            $chatId,
+            "✅ <b>Zakas yakunlandi</b>\n"
+            ."🚗 Mashina raqami: <code>{$plate}</code>"
+        );
+    }
+
+    protected function handleAdminCommand(string|int $chatId, string $text): void
+    {
+        if (in_array($text, ['👥 Hodimlar', 'Hodimlar'], true)) {
+            $this->sendAdminUsersList($chatId);
+
+            return;
+        }
+
+        if (in_array($text, ['🏢 Filiallar', 'Filiallar'], true)) {
+            $this->sendAdminRegionsList($chatId);
+
+            return;
+        }
+
+        if (in_array($text, ['📊 Hisobotlar', 'Hisobotlar'], true)) {
+            $this->sendAdminReportScopeMenu($chatId);
+
+            return;
+        }
+
+        $this->telegram->sendMessage(
+            $chatId,
+            'Iltimos, menyu tugmalaridan birini tanlang.'
+        );
+    }
+
+    protected function sendAdminUsersList(string|int $chatId): void
+    {
+        $users = User::query()
+            ->with('region')
+            ->orderBy('role')
+            ->orderBy('name')
+            ->get();
+
+        if ($users->isEmpty()) {
+            $this->telegram->sendMessage($chatId, '👥 Hodimlar topilmadi.');
+
+            return;
+        }
+
+        $lines = ["👥 <b>Hodimlar ({$users->count()} ta)</b>"];
+
+        foreach ($users as $user) {
+            $statusIcon = $user->is_active ? '✅' : '🚫';
+            $name = e($user->name);
+            $role = e($user->role->label('uz'));
+            $region = e($user->region?->getTranslation('name', 'uz') ?: 'Biriktirilmagan');
+
+            $lines[] = "{$statusIcon} <b>{$name}</b> — {$role} | {$region}";
+        }
+
+        $this->telegram->sendBlocks($chatId, $lines, "\n");
+    }
+
+    protected function sendAdminRegionsList(string|int $chatId): void
+    {
+        $regions = Region::query()
+            ->orderBy('id')
+            ->get();
+
+        if ($regions->isEmpty()) {
+            $this->telegram->sendMessage($chatId, '🏢 Filiallar topilmadi.');
+
+            return;
+        }
+
+        $lines = ["🏢 <b>Filiallar ({$regions->count()} ta)</b>"];
+
+        foreach ($regions as $region) {
+            $statusIcon = $region->is_active ? '✅' : '🚫';
+            $name = e($region->getTranslation('name', 'uz'));
+            $lines[] = "{$statusIcon} <b>{$name}</b>";
+        }
+
+        $this->telegram->sendBlocks($chatId, $lines, "\n");
+    }
+
+    protected function sendAdminReportScopeMenu(string|int $chatId, ?int $editMessageId = null): void
+    {
+        $text = "📊 <b>Hisobotlar</b>\nYo'nalishni tanlang:";
+        $markup = [
+            'inline_keyboard' => [
+                [
+                    ['text' => "🏢 Filial bo'yicha", 'callback_data' => 'rep:scope:region'],
+                    ['text' => '📊 Barchasi', 'callback_data' => 'rep:scope:all'],
+                ],
+            ],
+        ];
+
+        $this->sendOrEdit($chatId, $editMessageId, $text, $markup);
+    }
+
+    protected function handleAdminReportCallback(
+        string|int $chatId,
+        ?int $messageId,
+        string $callbackId,
+        string $data
+    ): void {
+        if ($data === 'rep:noop') {
+            $this->telegram->answerCallbackQuery($callbackId);
+
+            return;
+        }
+
+        if ($data === 'rep:cal:future') {
+            $this->telegram->answerCallbackQuery($callbackId, "Kelajak sanasini tanlab bo'lmaydi", true);
+
+            return;
+        }
+
+        if ($data === 'rep:scope:root') {
+            $this->telegram->answerCallbackQuery($callbackId);
+            $this->sendAdminReportScopeMenu($chatId, $messageId);
+
+            return;
+        }
+
+        if ($data === 'rep:scope:all') {
+            $this->telegram->answerCallbackQuery($callbackId);
+            $this->sendPeriodMenu($chatId, $messageId, 'all', 0, '📊 <b>Barcha filiallar</b>');
+
+            return;
+        }
+
+        if ($data === 'rep:scope:region') {
+            $regions = Region::query()->orderBy('id')->get();
+            if ($regions->isEmpty()) {
+                $this->telegram->answerCallbackQuery($callbackId, 'Filiallar topilmadi', true);
+
+                return;
+            }
+
+            $rows = [];
+            $currentRow = [];
+            foreach ($regions as $region) {
+                $currentRow[] = [
+                    'text' => $region->getTranslation('name', 'uz'),
+                    'callback_data' => "rep:reg:{$region->id}",
+                ];
+                if (count($currentRow) === 2) {
+                    $rows[] = $currentRow;
+                    $currentRow = [];
+                }
+            }
+            if ($currentRow !== []) {
+                $rows[] = $currentRow;
+            }
+            $rows[] = [
+                ['text' => '⬅️ Orqaga', 'callback_data' => 'rep:scope:root'],
+            ];
+
+            $this->telegram->answerCallbackQuery($callbackId);
+            $this->sendOrEdit($chatId, $messageId, '🏢 <b>Filialni tanlang:</b>', ['inline_keyboard' => $rows]);
+
+            return;
+        }
+
+        $parts = explode(':', $data);
+
+        // rep:reg:{regionId}
+        if (($parts[1] ?? '') === 'reg' && isset($parts[2])) {
+            $regionId = (int) $parts[2];
+            $region = Region::query()->find($regionId);
+            if (! $region) {
+                $this->telegram->answerCallbackQuery($callbackId, 'Filial topilmadi', true);
+
+                return;
+            }
+
+            $this->telegram->answerCallbackQuery($callbackId);
+            $regionTitle = '🏢 <b>'.e($region->getTranslation('name', 'uz')).'</b>';
+            $this->sendPeriodMenu($chatId, $messageId, 'reg', $regionId, $regionTitle);
+
+            return;
+        }
+
+        // rep:period:{scope}:{regionId}:{period}
+        if (($parts[1] ?? '') === 'period' && count($parts) === 5) {
+            [, , $scope, $regionIdRaw, $period] = $parts;
+            $regionId = (int) $regionIdRaw;
+            $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+            $today = Carbon::today($timezone);
+
+            $from = match ($period) {
+                'weekly' => $today->copy()->subDays(6)->startOfDay(),
+                'monthly' => $today->copy()->subDays(29)->startOfDay(),
+                default => $today->copy()->startOfDay(),
+            };
+            $to = $today->copy()->endOfDay();
+
+            $targetRegionId = $scope === 'reg' ? $regionId : null;
+            $blocks = $this->reportService->buildReportBlocks($from, $to, $targetRegionId);
+
+            $this->telegram->answerCallbackQuery($callbackId);
+            $this->telegram->sendBlocks($chatId, $blocks);
+
+            return;
+        }
+
+        // rep:cal:open:{scope}:{regionId}:{ym}
+        if (($parts[1] ?? '') === 'cal' && ($parts[2] ?? '') === 'open' && count($parts) === 6) {
+            [, , , $scope, $regionIdRaw, $ym] = $parts;
+            $this->renderCalendar($chatId, $messageId, $callbackId, $scope, (int) $regionIdRaw, $ym, null);
+
+            return;
+        }
+
+        // rep:cal:nav:{scope}:{regionId}:{ym}:{startYmd}
+        if (($parts[1] ?? '') === 'cal' && ($parts[2] ?? '') === 'nav' && count($parts) === 7) {
+            [, , , $scope, $regionIdRaw, $ym, $startYmd] = $parts;
+            $this->renderCalendar(
+                $chatId,
+                $messageId,
+                $callbackId,
+                $scope,
+                (int) $regionIdRaw,
+                $ym,
+                $startYmd === '0' ? null : $startYmd
+            );
+
+            return;
+        }
+
+        // rep:cal:pick:{scope}:{regionId}:{pickedYmd}:{startYmd}
+        if (($parts[1] ?? '') === 'cal' && ($parts[2] ?? '') === 'pick' && count($parts) === 7) {
+            [, , , $scope, $regionIdRaw, $pickedYmd, $startYmd] = $parts;
+            $regionId = (int) $regionIdRaw;
+
+            $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+            $today = Carbon::today($timezone);
+            $pickedDate = Carbon::createFromFormat('Ymd', $pickedYmd, $timezone);
+
+            if (! $pickedDate) {
+                $this->telegram->answerCallbackQuery($callbackId, "Noto'g'ri sana", true);
+
+                return;
+            }
+
+            $pickedDate = $pickedDate->startOfDay();
+
+            if ($pickedDate->gt($today)) {
+                $this->telegram->answerCallbackQuery($callbackId, "Kelajak sanasini tanlab bo'lmaydi", true);
+
+                return;
+            }
+
+            if ($startYmd === '0') {
+                $this->renderCalendar(
                     $chatId,
-                    "🎉 Hozirda sizda jarayondagi zakaslar yo'q.\nYangi zakaz biriktirilganda sizga xabar beriladi."
+                    $messageId,
+                    $callbackId,
+                    $scope,
+                    $regionId,
+                    $pickedDate->format('Ym'),
+                    $pickedYmd
                 );
 
                 return;
             }
 
-            $this->telegram->sendMessage($chatId, "📋 <b>Sizning faol zakaslaringiz (" . $orders->count() . " ta):</b>");
+            $startDate = Carbon::createFromFormat('Ymd', $startYmd, $timezone);
+            if (! $startDate) {
+                $this->telegram->answerCallbackQuery($callbackId, "Noto'g'ri boshlanish sanasi", true);
 
-            foreach ($orders as $ord) {
-                $price = number_format((float) $ord->price, 0, '.', ' ');
-                $categoryName = $ord->category?->name ?? '—';
-                $regionName = $ord->region?->name ?? '—';
-                $statusLabel = $ord->status->label();
+                return;
+            }
+            $startDate = $startDate->startOfDay();
 
-                $ordText = "🚗 <b>Zakas #{$ord->id}</b>\n"
-                    . "Raqam: <code>{$ord->plate_number}</code>\n"
-                    . "Xizmat: <b>{$categoryName}</b>\n"
-                    . "Narx: <b>{$price} so'm</b>\n"
-                    . "Filial: {$regionName}\n"
-                    . "Holat: <i>{$statusLabel}</i>";
+            if ($pickedDate->lt($startDate) || $startDate->diffInDays($pickedDate) > 30) {
+                $this->telegram->answerCallbackQuery($callbackId, 'Davr 1 oydan oshmasligi kerak', true);
 
-                $keyboard = [
-                    'inline_keyboard' => [
-                        [
-                            [
-                                'text' => "✅ Yakunlash (#{$ord->id})",
-                                'callback_data' => "finish_order_{$ord->id}",
-                            ],
-                        ],
-                    ],
-                ];
-
-                $this->telegram->sendMessage($chatId, $ordText, $keyboard);
+                return;
             }
 
-            return;
-        }
+            $this->telegram->answerCallbackQuery($callbackId);
+            if ($messageId !== null) {
+                $this->telegram->deleteMessage($chatId, $messageId);
+            }
 
-        $this->telegram->sendMessage(
-            $chatId,
-            "Tushunarsiz buyruq. Jarayondagi zakaslarni ko'rish uchun pastdagi «Mening jarayondagi zakaslarim» tugmasini bosing."
-        );
+            $targetRegionId = $scope === 'reg' ? $regionId : null;
+            $blocks = $this->reportService->buildReportBlocks(
+                $startDate,
+                $pickedDate->copy()->endOfDay(),
+                $targetRegionId
+            );
+
+            $this->telegram->sendBlocks($chatId, $blocks);
+        }
     }
 
-    public function buildReportMessage(string $title, Carbon $from, Carbon $to): string
+    protected function sendPeriodMenu(
+        string|int $chatId,
+        ?int $editMessageId,
+        string $scope,
+        int $regionId,
+        string $title
+    ): void {
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $currentYm = Carbon::today($timezone)->format('Ym');
+        $backCallback = $scope === 'all' ? 'rep:scope:root' : 'rep:scope:region';
+
+        $markup = [
+            'inline_keyboard' => [
+                [
+                    ['text' => 'Kunlik', 'callback_data' => "rep:period:{$scope}:{$regionId}:daily"],
+                    ['text' => 'Haftalik', 'callback_data' => "rep:period:{$scope}:{$regionId}:weekly"],
+                ],
+                [
+                    ['text' => 'Oylik', 'callback_data' => "rep:period:{$scope}:{$regionId}:monthly"],
+                    ['text' => '📅 Vaqt tanlash', 'callback_data' => "rep:cal:open:{$scope}:{$regionId}:{$currentYm}"],
+                ],
+                [
+                    ['text' => '⬅️ Orqaga', 'callback_data' => $backCallback],
+                ],
+            ],
+        ];
+
+        $this->sendOrEdit($chatId, $editMessageId, "{$title}\nDavrni tanlang:", $markup);
+    }
+
+    protected function renderCalendar(
+        string|int $chatId,
+        ?int $messageId,
+        string $callbackId,
+        string $scope,
+        int $regionId,
+        string $ym,
+        ?string $startYmd
+    ): void {
+        $year = (int) substr($ym, 0, 4);
+        $month = (int) substr($ym, 4, 2);
+
+        if ($year < 2000 || $month < 1 || $month > 12) {
+            $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+            $now = Carbon::today($timezone);
+            $year = $now->year;
+            $month = $now->month;
+        }
+
+        $regionName = null;
+        if ($scope === 'reg') {
+            $regionName = Region::query()->find($regionId)?->getTranslation('name', 'uz');
+        }
+
+        $calendar = $this->calendarService->buildCalendar($scope, $regionId, $year, $month, $startYmd, $regionName);
+        $this->telegram->answerCallbackQuery($callbackId);
+        $this->sendOrEdit($chatId, $messageId, $calendar['text'], $calendar['reply_markup']);
+    }
+
+    protected function sendOrEdit(
+        string|int $chatId,
+        ?int $editMessageId,
+        string $text,
+        array $replyMarkup = []
+    ): void {
+        if ($editMessageId !== null) {
+            $edited = $this->telegram->editMessageText($chatId, $editMessageId, $text, $replyMarkup);
+            if ($edited !== false) {
+                return;
+            }
+        }
+
+        $this->telegram->sendMessage($chatId, $text, $replyMarkup);
+    }
+
+    protected function cacheKey(string $prefix, string|int $chatId): string
     {
-        $filter = new ReportFilterDTO(
-            dateFrom: $from->toDateString(),
-            dateTo: $to->toDateString()
-        );
+        return $prefix.(string) $chatId;
+    }
 
-        $categories = $this->reportService->getByCategory($filter);
-        $washers = $this->reportService->getByWasher($filter);
-        $regions = $this->reportService->getByRegion($filter);
+    /**
+     * @param  array<int, int>  $messageIds
+     */
+    protected function storeTrackedMessages(string|int $chatId, string $prefix, array $messageIds): void
+    {
+        Cache::put($this->cacheKey($prefix, $chatId), $messageIds, now()->addHours(48));
+    }
 
-        $totalOrders = (int) $categories->sum('orders_count');
-        $totalAmount = (float) $categories->sum('total_amount');
-        $averageCheck = $totalOrders > 0 ? ($totalAmount / $totalOrders) : 0;
+    /**
+     * @return array<int, int>
+     */
+    protected function deleteTrackedMessages(string|int $chatId, string $prefix): array
+    {
+        $key = $this->cacheKey($prefix, $chatId);
+        $messageIds = (array) Cache::pull($key, []);
 
-        $msg = "📊 <b>{$title} hisobot</b>\n"
-            . "📅 <i>" . $from->format('d.m.Y') . " — " . $to->format('d.m.Y') . "</i>\n\n"
-            . "✅ Bajarilgan zakazlar: <b>{$totalOrders} ta</b>\n"
-            . "💰 Jami tushum: <b>" . number_format($totalAmount, 0, '.', ' ') . " so'm</b>\n"
-            . "💳 O'rtacha chek: <b>" . number_format($averageCheck, 0, '.', ' ') . " so'm</b>\n\n";
-
-        if ($categories->isNotEmpty()) {
-            $msg .= "🧼 <b>Xizmatlar bo'yicha:</b>\n";
-            foreach ($categories->take(5) as $cat) {
-                $amount = number_format((float) $cat->total_amount, 0, '.', ' ');
-                $msg .= "• {$cat->title}: <b>{$cat->orders_count} ta</b> ({$amount} so'm)\n";
-            }
-            $msg .= "\n";
+        foreach ($messageIds as $msgId) {
+            $this->telegram->deleteMessage($chatId, (int) $msgId);
         }
 
-        if ($washers->isNotEmpty()) {
-            $msg .= "👨‍🔧 <b>Yuvuvchilar bo'yicha:</b>\n";
-            foreach ($washers->take(5) as $w) {
-                $amount = number_format((float) $w->total_amount, 0, '.', ' ');
-                $msg .= "• {$w->title}: <b>{$w->orders_count} ta</b> ({$amount} so'm)\n";
-            }
-            $msg .= "\n";
-        }
-
-        if ($regions->count() > 1) {
-            $msg .= "🏢 <b>Filiallar bo'yicha:</b>\n";
-            foreach ($regions as $r) {
-                $amount = number_format((float) $r->total_amount, 0, '.', ' ');
-                $msg .= "• {$r->title}: <b>{$r->orders_count} ta</b> ({$amount} so'm)\n";
-            }
-        }
-
-        return trim($msg);
+        return array_map('intval', $messageIds);
     }
 }

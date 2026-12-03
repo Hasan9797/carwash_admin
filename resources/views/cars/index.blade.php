@@ -76,7 +76,7 @@
                     </td>
                     <td class="px-4 py-3 text-right">
                         <div class="flex items-center justify-end gap-2">
-                            @if(!$car->latestOrder)
+                            @if(auth()->user()?->isOperator() && !$car->latestOrder)
                                 <a href="{{ route('orders.create', ['car_id' => $car->id]) }}">
                                     <x-button variant="primary" size="sm">
                                         {{ __('cars.open_order_btn') }}

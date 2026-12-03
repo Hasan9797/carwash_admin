@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Repositories\Eloquent;
 
 use App\Enums\UserRole;
+use App\Models\Region;
 use App\Models\User;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class UserRepository implements UserRepositoryInterface
 {
@@ -26,6 +28,7 @@ class UserRepository implements UserRepositoryInterface
                 });
             })
             ->when(! empty($filters['exclude_admin']), fn ($q) => $q->where('role', '!=', UserRole::ADMIN->value))
+            ->when(! empty($filters['force_empty']), fn ($q) => $q->whereRaw('1 = 0'))
             ->when(! empty($filters['role']), function ($q) use ($filters) {
                 $raw = $filters['role'];
                 if (is_numeric($raw)) {
@@ -53,12 +56,65 @@ class UserRepository implements UserRepositoryInterface
 
     public function getActiveWashers(?int $regionId = null): Collection
     {
+        $rows = Cache::remember(User::CACHE_KEY_ACTIVE_WASHERS, 3600, fn (): array => $this->fetchActiveWasherRows());
+
+        if (! is_array($rows)) {
+            Cache::forget(User::CACHE_KEY_ACTIVE_WASHERS);
+            $rows = $this->fetchActiveWasherRows();
+            Cache::put(User::CACHE_KEY_ACTIVE_WASHERS, $rows, 3600);
+        }
+
+        $washers = new Collection(array_map(function (array $row): User {
+            $user = new User;
+            $user->forceFill([
+                'id' => $row['id'],
+                'name' => $row['name'],
+                'region_id' => $row['region_id'],
+            ]);
+            $user->exists = true;
+
+            if (is_array($row['region'] ?? null)) {
+                $region = new Region;
+                $region->forceFill($row['region']);
+                $region->exists = true;
+                $user->setRelation('region', $region);
+            }
+
+            return $user;
+        }, $rows));
+
+        if ($regionId !== null) {
+            return $washers->filter(
+                fn (User $washer): bool => $washer->region_id !== null && (int) $washer->region_id === $regionId
+            );
+        }
+
+        return $washers;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchActiveWasherRows(): array
+    {
         return User::query()
+            ->with('region')
             ->where('role', UserRole::WASHER->value)
             ->where('is_active', true)
-            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'region_id' => $user->region_id,
+                'region' => $user->region ? [
+                    'id' => $user->region->id,
+                    'name_uz' => $user->region->name_uz,
+                    'name_ru' => $user->region->name_ru,
+                    'name_crl' => $user->region->name_crl,
+                ] : null,
+            ])
+            ->all();
     }
 
     public function getActiveOperators(?int $regionId = null): Collection

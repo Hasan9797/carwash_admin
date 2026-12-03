@@ -12,16 +12,18 @@
             <h2 class="text-xl font-bold text-content">{{ __('orders.list_title') }}</h2>
             <p class="text-xs text-muted">{{ __('orders.list_subtitle') }}</p>
         </div>
-        <div>
-            <a href="{{ route('orders.create') }}">
-                <x-button variant="primary" class="gap-2">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>{{ __('orders.open_new_order') }}</span>
-                </x-button>
-            </a>
-        </div>
+        @if(auth()->user()?->isOperator())
+            <div>
+                <a href="{{ route('orders.create') }}">
+                    <x-button variant="primary" class="gap-2">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>{{ __('orders.open_new_order') }}</span>
+                    </x-button>
+                </a>
+            </div>
+        @endif
     </div>
 
     <!-- Filtr paneli -->
@@ -108,7 +110,9 @@
                 <th class="px-4 py-3">{{ __('common.branches') }}</th>
                 <th class="px-4 py-3">{{ __('common.status') }}</th>
                 <th class="px-4 py-3">{{ __('common.date') }}</th>
-                <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
+                @if(auth()->user()?->isOperator())
+                    <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
+                @endif
             </x-slot>
 
             @foreach($orders as $order)
@@ -146,43 +150,45 @@
                             <p class="text-[11px] text-success font-medium">{{ __('orders.finish_washing') }}: {{ format_datetime($order->finished_at, 'HH:mm') }}</p>
                         @endif
                     </td>
-                    <td class="px-4 py-3 text-right">
-                        <!-- Status o'zgartirish tezkor tugmalari -->
-                        <div class="flex items-center justify-end gap-1.5">
-                            @if($order->status === \App\Enums\OrderStatus::NEW)
-                                <form method="POST" action="{{ route('orders.status', $order->id) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::IN_PROGRESS->value }}">
-                                    <x-button type="submit" variant="secondary" size="sm" class="text-warning hover:bg-warning-soft hover:border-warning/30">
-                                        {{ __('orders.start_washing') }}
-                                    </x-button>
-                                </form>
-                            @elseif($order->status === \App\Enums\OrderStatus::IN_PROGRESS)
-                                <form method="POST" action="{{ route('orders.status', $order->id) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::DONE->value }}">
-                                    <x-button type="submit" variant="success" size="sm">
-                                        {{ __('orders.finish_washing') }}
-                                    </x-button>
-                                </form>
-                            @endif
+                    @if(auth()->user()?->isOperator())
+                        <td class="px-4 py-3 text-right">
+                            <!-- Status o'zgartirish tezkor tugmalari -->
+                            <div class="flex items-center justify-end gap-1.5">
+                                @if($order->status === \App\Enums\OrderStatus::NEW)
+                                    <form method="POST" action="{{ route('orders.status', $order->id) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::IN_PROGRESS->value }}">
+                                        <x-button type="submit" variant="secondary" size="sm" class="text-warning hover:bg-warning-soft hover:border-warning/30">
+                                            {{ __('orders.start_washing') }}
+                                        </x-button>
+                                    </form>
+                                @elseif($order->status === \App\Enums\OrderStatus::IN_PROGRESS)
+                                    <form method="POST" action="{{ route('orders.status', $order->id) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::DONE->value }}">
+                                        <x-button type="submit" variant="success" size="sm">
+                                            {{ __('orders.finish_washing') }}
+                                        </x-button>
+                                    </form>
+                                @endif
 
-                            @if($order->status !== \App\Enums\OrderStatus::DONE && $order->status !== \App\Enums\OrderStatus::CANCELLED)
-                                <form method="POST" action="{{ route('orders.status', $order->id) }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::CANCELLED->value }}">
-                                    <button type="submit" class="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger-soft transition-colors" title="{{ __('orders.cancel_order') }}">
-                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                                        </svg>
-                                    </button>
-                                </form>
-                            @endif
-                        </div>
-                    </td>
+                                @if($order->status !== \App\Enums\OrderStatus::DONE && $order->status !== \App\Enums\OrderStatus::CANCELLED)
+                                    <form method="POST" action="{{ route('orders.status', $order->id) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="{{ \App\Enums\OrderStatus::CANCELLED->value }}">
+                                        <button type="submit" class="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger-soft transition-colors" title="{{ __('orders.cancel_order') }}">
+                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                            </svg>
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </td>
+                    @endif
                 </tr>
             @endforeach
         </x-table>

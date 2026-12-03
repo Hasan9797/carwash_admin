@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Http\Requests\UserRequest;
+use App\Models\User;
 use App\Services\RegionService;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,7 @@ class UserController extends Controller
 
     public function index(Request $request): View
     {
-        $actor = Auth::user();
+        $actor = $this->currentActor();
         $filters = [
             'search' => $request->input('search'),
             'role' => $request->input('role'),
@@ -30,13 +31,20 @@ class UserController extends Controller
         ];
 
         if ($actor?->isOperator()) {
-            $filters['exclude_admin'] = true;
+            $filters['role'] = UserRole::WASHER->value;
+            if ($actor->region_id) {
+                $filters['region_id'] = $actor->region_id;
+            } else {
+                $filters['force_empty'] = true;
+            }
         }
 
         $users = $this->userService->paginate($filters, 15);
-        $regions = $this->regionService->listActive();
+        $regions = $actor?->isOperator()
+            ? ($actor->region ? collect([$actor->region]) : collect())
+            : $this->regionService->listActive();
         $roles = $actor?->isOperator()
-            ? [UserRole::OPERATOR, UserRole::WASHER]
+            ? [UserRole::WASHER]
             : UserRole::cases();
 
         return view('users.index', [
@@ -49,9 +57,9 @@ class UserController extends Controller
 
     public function create(): View
     {
-        $actor = Auth::user();
+        $actor = $this->currentActor();
         $roles = $actor?->isOperator()
-            ? [UserRole::OPERATOR, UserRole::WASHER]
+            ? [UserRole::WASHER]
             : UserRole::cases();
         $regions = $this->regionService->listActive();
 
@@ -63,7 +71,14 @@ class UserController extends Controller
 
     public function store(UserRequest $request): RedirectResponse
     {
-        $this->userService->create($request->validated());
+        $data = $request->validated();
+        $actor = $this->currentActor();
+        if ($actor?->isOperator()) {
+            $data['role'] = UserRole::WASHER->value;
+            $data['region_id'] = $actor->region_id;
+        }
+
+        $this->userService->create($data);
 
         return redirect()->route('users.index')->with('success', __('common.user_created'));
     }
@@ -75,11 +90,11 @@ class UserController extends Controller
             return redirect()->route('users.index')->with('error', __('common.user_not_found'));
         }
 
-        $this->authorizeAdminUserAccess($user);
+        $this->authorizeTargetUserAccess($user);
 
-        $actor = Auth::user();
+        $actor = $this->currentActor();
         $roles = $actor?->isOperator()
-            ? [UserRole::OPERATOR, UserRole::WASHER]
+            ? [UserRole::WASHER]
             : UserRole::cases();
         $regions = $this->regionService->listActive();
 
@@ -97,9 +112,16 @@ class UserController extends Controller
             return redirect()->route('users.index')->with('error', __('common.user_not_found'));
         }
 
-        $this->authorizeAdminUserAccess($user);
+        $this->authorizeTargetUserAccess($user);
 
-        $updated = $this->userService->update($id, $request->validated());
+        $data = $request->validated();
+        $actor = $this->currentActor();
+        if ($actor?->isOperator()) {
+            $data['role'] = UserRole::WASHER->value;
+            $data['region_id'] = $actor->region_id;
+        }
+
+        $updated = $this->userService->update($id, $data);
 
         if (! $updated) {
             return back()->with('error', __('common.user_cannot_update'));
@@ -119,7 +141,7 @@ class UserController extends Controller
             return redirect()->route('users.index')->with('error', __('common.user_not_found'));
         }
 
-        $this->authorizeAdminUserAccess($user);
+        $this->authorizeTargetUserAccess($user);
 
         try {
             $deleted = $this->userService->delete($id);
@@ -134,11 +156,26 @@ class UserController extends Controller
         }
     }
 
-    protected function authorizeAdminUserAccess(\App\Models\User $targetUser): void
+    protected function authorizeTargetUserAccess(User $targetUser): void
     {
-        $actor = Auth::user();
-        if ($actor?->isOperator() && $targetUser->isAdmin()) {
-            abort(403, "Operator administrator hisobini ko'rish yoki o'zgartirish huquqiga ega emas.");
+        $actor = $this->currentActor();
+        if (! $actor?->isOperator()) {
+            return;
         }
+
+        if (! $targetUser->isWasher()) {
+            abort(403, "Operator faqat yuvuvchi hodimlarni ko'rishi, o'zgartirishi yoki o'chirishi mumkin.");
+        }
+
+        if (! $actor->region_id || $targetUser->region_id !== $actor->region_id) {
+            abort(403, "Operator faqat o'z filialiga tegishli yuvuvchilarni ko'rishi, o'zgartirishi yoki o'chirishi mumkin.");
+        }
+    }
+
+    protected function currentActor(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 }

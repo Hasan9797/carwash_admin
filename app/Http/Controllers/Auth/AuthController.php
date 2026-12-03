@@ -25,7 +25,7 @@ class AuthController extends Controller
     public function login(LoginRequest $request): RedirectResponse
     {
         $credentials = [
-            'email' => $request->input('email'),
+            'email' => strtolower(trim((string) $request->input('email'))),
             'password' => $request->input('password'),
             'is_active' => true,
         ];

@@ -10,14 +10,16 @@
             <p class="text-xs text-muted">{{ __('dashboard.greeting', ['name' => auth()->user()->name]) }} {{ __('dashboard.subtitle') }}</p>
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('orders.create') }}">
-                <x-button variant="primary" class="gap-2">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>{{ __('dashboard.open_order') }}</span>
-                </x-button>
-            </a>
+            @if(auth()->user()?->isOperator())
+                <a href="{{ route('orders.create') }}">
+                    <x-button variant="primary" class="gap-2">
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>{{ __('dashboard.open_order') }}</span>
+                    </x-button>
+                </a>
+            @endif
             <a href="{{ route('cars.index') }}">
                 <x-button variant="outline" class="gap-2">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -39,14 +39,20 @@ class UserService
 
     public function create(array $data): User
     {
+        $role = $this->resolveRole($data['role'] ?? null);
+        $rawEmail = isset($data['email']) ? strtolower(trim((string) $data['email'])) : '';
+        $email = $rawEmail !== '' ? $rawEmail : null;
+
         $payload = [
             'name' => trim((string) $data['name']),
-            'email' => strtolower(trim((string) $data['email'])),
-            'role' => $this->resolveRole($data['role'] ?? null),
+            'email' => $email,
+            'role' => $role,
             'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
             'chat_id' => ! empty($data['chat_id']) ? trim((string) $data['chat_id']) : null,
             'region_id' => ! empty($data['region_id']) ? (int) $data['region_id'] : null,
-            'is_active' => (bool) ($data['is_active'] ?? true),
+            'is_active' => array_key_exists('is_active', $data)
+                ? filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN)
+                : true,
         ];
 
         if (! empty($data['password'])) {
@@ -60,15 +66,24 @@ class UserService
 
     public function update(int $id, array $data): bool
     {
+        $role = $this->resolveRole($data['role'] ?? null);
+        $rawEmail = isset($data['email']) ? strtolower(trim((string) $data['email'])) : '';
+        $email = ($role === UserRole::WASHER && $rawEmail === '') || $rawEmail === ''
+            ? null
+            : $rawEmail;
+
         $payload = [
             'name' => trim((string) $data['name']),
-            'email' => strtolower(trim((string) $data['email'])),
-            'role' => $this->resolveRole($data['role'] ?? null),
+            'email' => $email,
+            'role' => $role,
             'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
             'chat_id' => ! empty($data['chat_id']) ? trim((string) $data['chat_id']) : null,
             'region_id' => ! empty($data['region_id']) ? (int) $data['region_id'] : null,
-            'is_active' => (bool) ($data['is_active'] ?? true),
         ];
+
+        if (array_key_exists('is_active', $data)) {
+            $payload['is_active'] = filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
+        }
 
         if (! empty($data['password'])) {
             $payload['password'] = Hash::make((string) $data['password']);

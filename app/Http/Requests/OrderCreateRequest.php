@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use App\DTO\OrderCreateDTO;
 use App\Models\Car;
+use App\Models\User;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -13,7 +14,9 @@ class OrderCreateRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $user = $this->user();
+
+        return $user instanceof User && $user->isOperator();
     }
 
     public function rules(): array
@@ -39,6 +42,11 @@ class OrderCreateRequest extends FormRequest
             if ($mode === 'manual' && empty(trim((string) $this->input('plate_number')))) {
                 $validator->errors()->add('plate_number', 'Avtomobil davlat raqamini qo\'lda kiriting.');
             }
+
+            $user = $this->user();
+            if (empty($user?->region_id)) {
+                $validator->errors()->add('region_id', 'Foydalanuvchiga filial biriktirilmagan.');
+            }
         });
     }
 
@@ -56,9 +64,9 @@ class OrderCreateRequest extends FormRequest
             $plateNumber = (string) $this->input('plate_number');
         }
 
-        // Region operatorning regionidan olinadi yoki requestdan
+        // Zakas yaratuvchining region_id si har doim o'zining region_id siga teng bo'ladi
         $user = $this->user();
-        $regionId = (int) ($this->input('region_id') ?? $user?->region_id ?? 1);
+        $regionId = (int) $user->region_id;
 
         return new OrderCreateDTO(
             plateNumber: $plateNumber,
