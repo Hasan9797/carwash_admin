@@ -80,7 +80,7 @@ class OrderController extends Controller
     public function create(Request $request): View
     {
         $creator = $this->currentActor($request);
-        if (! $creator?->isOperator()) {
+        if (!$creator?->isOperator()) {
             abort(403, 'Faqat operatorlar zakas yaratishi mumkin.');
         }
 
@@ -90,8 +90,8 @@ class OrderController extends Controller
             : new Collection;
         $recentCars = $this->carService->getRecentUnordered(20);
 
-        $categoriesPrices = $categories->pluck('price', 'id')->map(fn ($p) => (float) $p)->all();
-        $recentCarsData = $recentCars->map(fn ($car) => [
+        $categoriesPrices = $categories->pluck('price', 'id')->map(fn($p) => (float) $p)->all();
+        $recentCarsData = $recentCars->map(fn($car) => [
             'id' => $car->id,
             'plate_number' => $car->plate_number,
             'camera_id' => $car->camera_id ?? 'Kamera',
@@ -120,18 +120,18 @@ class OrderController extends Controller
     public function updateStatus(OrderStatusUpdateRequest $request, int $id): RedirectResponse
     {
         $actor = $this->currentActor($request);
-        if (! $actor?->isOperator()) {
+        if (!$actor?->isOperator()) {
             abort(403, "Faqat operatorlar zakas holatini o'zgartirishi mumkin.");
         }
 
         $order = $this->orderService->getById($id);
-        if ($order && (! $actor->region_id || $order->region_id !== $actor->region_id)) {
+        if ($order && (!$actor->region_id || $order->region_id !== $actor->region_id)) {
             abort(403, "Operator faqat o'z filialidagi zakaslar holatini o'zgartirishi mumkin.");
         }
 
         $updated = $this->orderService->updateStatus($id, $request->getStatus());
 
-        if (! $updated) {
+        if (!$updated) {
             return back()->with('error', __('common.order_status_failed'));
         }
 

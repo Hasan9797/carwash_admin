@@ -254,11 +254,21 @@ class OrderRepository implements OrderRepositoryInterface
 
     private function applyReportFilters($query, ReportFilterDTO $filter): void
     {
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+
         if (! empty($filter->dateFrom)) {
-            $query->whereDate('orders.created_at', '>=', $filter->dateFrom);
+            $from = Carbon::parse($filter->dateFrom, $timezone);
+            if (! str_contains($filter->dateFrom, ':')) {
+                $from = $from->startOfDay();
+            }
+            $query->where('orders.created_at', '>=', $from);
         }
         if (! empty($filter->dateTo)) {
-            $query->whereDate('orders.created_at', '<=', $filter->dateTo);
+            $to = Carbon::parse($filter->dateTo, $timezone);
+            if (! str_contains($filter->dateTo, ':')) {
+                $to = $to->endOfDay();
+            }
+            $query->where('orders.created_at', '<=', $to);
         }
         if (! empty($filter->regionId)) {
             $query->where('orders.region_id', $filter->regionId);

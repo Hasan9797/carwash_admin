@@ -20,128 +20,154 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // 1. 3 ta Region
-        $yunusobod = Region::create([
-            'name_uz' => 'Yunusobod filiali',
-            'name_ru' => 'Юнусабадский филиал',
-            'name_crl' => 'Юнусобод филиали',
-            'is_active' => true,
-        ]);
+        $yunusobod = Region::firstOrCreate(
+            ['name_uz' => 'Yunusobod filiali'],
+            [
+                'name_ru' => 'Юнусабадский филиал',
+                'name_crl' => 'Юнусобод филиали',
+                'is_active' => true,
+            ]
+        );
 
-        $chilonzor = Region::create([
-            'name_uz' => 'Chilonzor filiali',
-            'name_ru' => 'Чиланзарский филиал',
-            'name_crl' => 'Чилонзор филиали',
-            'is_active' => true,
-        ]);
+        $chilonzor = Region::firstOrCreate(
+            ['name_uz' => 'Chilonzor filiali'],
+            [
+                'name_ru' => 'Чиланзарский филиал',
+                'name_crl' => 'Чилонзор филиали',
+                'is_active' => true,
+            ]
+        );
 
-        $mirzoUlugbek = Region::create([
-            'name_uz' => "Mirzo Ulug'bek filiali",
-            'name_ru' => 'Мирзо-Улугбекский филиал',
-            'name_crl' => 'Мирзо Улуғбек филиали',
-            'is_active' => true,
-        ]);
+        $mirzoUlugbek = Region::firstOrCreate(
+            ['name_uz' => "Mirzo Ulug'bek filiali"],
+            [
+                'name_ru' => 'Мирзо-Улугбекский филиал',
+                'name_crl' => 'Мирзо Улуғбек филиали',
+                'is_active' => true,
+            ]
+        );
 
         $regions = collect([$yunusobod, $chilonzor, $mirzoUlugbek]);
 
         // 2. 4 ta Category
-        $cat1 = Category::create([
-            'name_uz' => 'Standart yuvish (kuzov)',
-            'name_ru' => 'Стандартная мойка (кузов)',
-            'name_crl' => 'Стандарт ювиш (кузов)',
-            'price' => 45000.00,
-            'is_active' => true,
-        ]);
+        $cat1 = Category::firstOrCreate(
+            ['name_uz' => 'Standart yuvish (kuzov)'],
+            [
+                'name_ru' => 'Стандартная мойка (кузов)',
+                'name_crl' => 'Стандарт ювиш (кузов)',
+                'price' => 45000.00,
+                'is_active' => true,
+            ]
+        );
 
-        $cat2 = Category::create([
-            'name_uz' => 'Kuzov + Salon',
-            'name_ru' => 'Кузов + Салон',
-            'name_crl' => 'Кузов + Салон',
-            'price' => 75000.00,
-            'is_active' => true,
-        ]);
+        $cat2 = Category::firstOrCreate(
+            ['name_uz' => 'Kuzov + Salon'],
+            [
+                'name_ru' => 'Кузов + Салон',
+                'name_crl' => 'Кузов + Салон',
+                'price' => 75000.00,
+                'is_active' => true,
+            ]
+        );
 
-        $cat3 = Category::create([
-            'name_uz' => 'Kompleks VIP yuvish',
-            'name_ru' => 'Комплексная VIP мойка',
-            'name_crl' => 'Комплекс VIP ювиш',
-            'price' => 130000.00,
-            'is_active' => true,
-        ]);
+        $cat3 = Category::firstOrCreate(
+            ['name_uz' => 'Kompleks VIP yuvish'],
+            [
+                'name_ru' => 'Комплексная VIP мойка',
+                'name_crl' => 'Комплекс VIP ювиш',
+                'price' => 130000.00,
+                'is_active' => true,
+            ]
+        );
 
-        $cat4 = Category::create([
-            'name_uz' => 'Deteyling va Kimtozalash',
-            'name_ru' => 'Детейлинг и химчистка',
-            'name_crl' => 'Детейлинг ва кимтозалаш',
-            'price' => 280000.00,
-            'is_active' => true,
-        ]);
+        $cat4 = Category::firstOrCreate(
+            ['name_uz' => 'Deteyling va Kimtozalash'],
+            [
+                'name_ru' => 'Детейлинг и химчистка',
+                'name_crl' => 'Детейлинг ва кимтозалаш',
+                'price' => 280000.00,
+                'is_active' => true,
+            ]
+        );
 
         $categories = collect([$cat1, $cat2, $cat3, $cat4]);
 
         // 3. Foydalanuvchilar (1 admin, 2 operator, 3 washer)
-        $admin = User::create([
-            'name' => 'Bosh Administrator',
-            'email' => 'admin@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::ADMIN,
-            'phone' => '+998901234567',
-            'chat_id' => env('SEEDER_ADMIN_CHAT_ID'),
-            'region_id' => $yunusobod->id,
-            'is_active' => true,
-        ]);
+        $admin = User::firstOrCreate(
+            ['email' => 'admin@example.com'],
+            [
+                'name' => 'Bosh Administrator',
+                'password' => Hash::make('password'),
+                'role' => UserRole::ADMIN,
+                'phone' => '+998901234567',
+                'chat_id' => env('SEEDER_ADMIN_CHAT_ID'),
+                'region_id' => $yunusobod->id,
+                'is_active' => true,
+            ]
+        );
 
-        $operator1 = User::create([
-            'name' => 'Jasur Operator',
-            'email' => 'operator1@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::OPERATOR,
-            'phone' => '+998901112233',
-            'region_id' => $yunusobod->id,
-            'is_active' => true,
-        ]);
+        $operator1 = User::firstOrCreate(
+            ['email' => 'operator1@example.com'],
+            [
+                'name' => 'Jasur Operator',
+                'password' => Hash::make('password'),
+                'role' => UserRole::OPERATOR,
+                'phone' => '+998901112233',
+                'region_id' => $yunusobod->id,
+                'is_active' => true,
+            ]
+        );
 
-        $operator2 = User::create([
-            'name' => 'Farrux Operator',
-            'email' => 'operator2@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::OPERATOR,
-            'phone' => '+998904445566',
-            'region_id' => $chilonzor->id,
-            'is_active' => true,
-        ]);
+        $operator2 = User::firstOrCreate(
+            ['email' => 'operator2@example.com'],
+            [
+                'name' => 'Farrux Operator',
+                'password' => Hash::make('password'),
+                'role' => UserRole::OPERATOR,
+                'phone' => '+998904445566',
+                'region_id' => $chilonzor->id,
+                'is_active' => true,
+            ]
+        );
 
         $operators = collect([$operator1, $operator2]);
 
-        $washer1 = User::create([
-            'name' => 'Rustam Qodirov',
-            'email' => 'washer1@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::WASHER,
-            'phone' => '+998935550101',
-            'chat_id' => env('SEEDER_WASHER_CHAT_ID'),
-            'region_id' => $yunusobod->id,
-            'is_active' => true,
-        ]);
+        $washer1 = User::firstOrCreate(
+            ['email' => 'washer1@example.com'],
+            [
+                'name' => 'Rustam Qodirov',
+                'password' => Hash::make('password'),
+                'role' => UserRole::WASHER,
+                'phone' => '+998935550101',
+                'chat_id' => env('SEEDER_WASHER_CHAT_ID'),
+                'region_id' => $yunusobod->id,
+                'is_active' => true,
+            ]
+        );
 
-        $washer2 = User::create([
-            'name' => 'Alisher Karimov',
-            'email' => 'washer2@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::WASHER,
-            'phone' => '+998935550202',
-            'region_id' => $chilonzor->id,
-            'is_active' => true,
-        ]);
+        $washer2 = User::firstOrCreate(
+            ['email' => 'washer2@example.com'],
+            [
+                'name' => 'Alisher Karimov',
+                'password' => Hash::make('password'),
+                'role' => UserRole::WASHER,
+                'phone' => '+998935550202',
+                'region_id' => $chilonzor->id,
+                'is_active' => true,
+            ]
+        );
 
-        $washer3 = User::create([
-            'name' => 'Sanjar Saidov',
-            'email' => 'washer3@example.com',
-            'password' => Hash::make('password'),
-            'role' => UserRole::WASHER,
-            'phone' => '+998935550303',
-            'region_id' => $mirzoUlugbek->id,
-            'is_active' => true,
-        ]);
+        $washer3 = User::firstOrCreate(
+            ['email' => 'washer3@example.com'],
+            [
+                'name' => 'Sanjar Saidov',
+                'password' => Hash::make('password'),
+                'role' => UserRole::WASHER,
+                'phone' => '+998935550303',
+                'region_id' => $mirzoUlugbek->id,
+                'is_active' => true,
+            ]
+        );
 
         $washers = collect([$washer1, $washer2, $washer3]);
 
@@ -153,17 +179,23 @@ class DatabaseSeeder extends Seeder
 
         $cars = collect();
         foreach ($demoPlates as $index => $plate) {
-            $cars->push(Car::create([
-                'plate_number' => $plate,
-                'camera_id' => 'CAM-IN-'.(($index % 3) + 1),
-                'image_path' => null,
-                'detected_at' => Carbon::now()->subMinutes($index * 15),
-                'raw_payload' => [
-                    'plate_number' => $plate,
+            $cars->push(Car::firstOrCreate(
+                ['plate_number' => $plate],
+                [
                     'camera_id' => 'CAM-IN-'.(($index % 3) + 1),
-                    'timestamp' => Carbon::now()->subMinutes($index * 15)->toIso8601String(),
-                ],
-            ]));
+                    'image_path' => null,
+                    'detected_at' => Carbon::now()->subMinutes($index * 15),
+                    'raw_payload' => [
+                        'plate_number' => $plate,
+                        'camera_id' => 'CAM-IN-'.(($index % 3) + 1),
+                        'timestamp' => Carbon::now()->subMinutes($index * 15)->toIso8601String(),
+                    ],
+                ]
+            ));
+        }
+
+        if (Order::query()->exists()) {
+            return;
         }
 
         // 5. 20 ta Demo Order

@@ -11,6 +11,7 @@ use App\Exports\RegionReportExport;
 use App\Exports\WasherReportExport;
 use App\Services\RegionService;
 use App\Services\ReportService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
@@ -117,9 +118,12 @@ class ReportController extends Controller
 
     protected function buildFilter(Request $request): ReportFilterDTO
     {
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $today = Carbon::today($timezone)->toDateString();
+
         return new ReportFilterDTO(
-            dateFrom: $request->input('date_from'),
-            dateTo: $request->input('date_to'),
+            dateFrom: $request->filled('date_from') ? trim((string) $request->input('date_from')) : $today,
+            dateTo: $request->filled('date_to') ? trim((string) $request->input('date_to')) : $today,
             regionId: $request->filled('region_id') ? (int) $request->input('region_id') : null,
         );
     }

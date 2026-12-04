@@ -43,3 +43,110 @@
         border-color: rgb(var(--border));
     }
 }
+
+/* Flatpickr theme-aware overrides (light, dark, cream, sky) */
+.flatpickr-calendar {
+    background: rgb(var(--surface)) !important;
+    border: 1px solid rgb(var(--border)) !important;
+    color: rgb(var(--text)) !important;
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.15), 0 8px 10px -6px rgb(0 0 0 / 0.1) !important;
+    border-radius: 0.75rem !important;
+    font-family: inherit !important;
+}
+
+.flatpickr-calendar.arrowTop::before {
+    border-bottom-color: rgb(var(--border)) !important;
+}
+.flatpickr-calendar.arrowTop::after {
+    border-bottom-color: rgb(var(--surface)) !important;
+}
+.flatpickr-calendar.arrowBottom::before {
+    border-top-color: rgb(var(--border)) !important;
+}
+.flatpickr-calendar.arrowBottom::after {
+    border-top-color: rgb(var(--surface)) !important;
+}
+
+.flatpickr-months .flatpickr-month,
+.flatpickr-months .flatpickr-prev-month,
+.flatpickr-months .flatpickr-next-month {
+    color: rgb(var(--text)) !important;
+    fill: rgb(var(--text)) !important;
+}
+
+.flatpickr-months .flatpickr-prev-month:hover svg,
+.flatpickr-months .flatpickr-next-month:hover svg {
+    fill: rgb(var(--primary)) !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-current-month input.cur-year {
+    color: rgb(var(--text)) !important;
+    font-weight: 600 !important;
+}
+
+.flatpickr-current-month .flatpickr-monthDropdown-months option {
+    background: rgb(var(--surface)) !important;
+    color: rgb(var(--text)) !important;
+}
+
+.flatpickr-weekdays,
+span.flatpickr-weekday {
+    background: transparent !important;
+    color: rgb(var(--text-muted)) !important;
+    font-weight: 600 !important;
+}
+
+.flatpickr-day {
+    color: rgb(var(--text)) !important;
+    border-radius: 0.5rem !important;
+}
+
+.flatpickr-day.flatpickr-disabled,
+.flatpickr-day.flatpickr-disabled:hover,
+.flatpickr-day.prevMonthDay,
+.flatpickr-day.nextMonthDay,
+.flatpickr-day.notAllowed {
+    color: rgb(var(--text-muted) / 0.45) !important;
+}
+
+.flatpickr-day:hover,
+.flatpickr-day:focus {
+    background: rgb(var(--surface-2)) !important;
+    border-color: rgb(var(--border)) !important;
+}
+
+.flatpickr-day.today {
+    border-color: rgb(var(--primary)) !important;
+}
+
+.flatpickr-day.inRange {
+    background: rgb(var(--primary-soft)) !important;
+    border-color: rgb(var(--primary-soft)) !important;
+    color: rgb(var(--text)) !important;
+    box-shadow: -5px 0 0 rgb(var(--primary-soft)), 5px 0 0 rgb(var(--primary-soft)) !important;
+    border-radius: 0 !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected.inRange,
+.flatpickr-day.startRange.inRange,
+.flatpickr-day.endRange.inRange,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover,
+.flatpickr-day.selected:focus,
+.flatpickr-day.startRange:focus,
+.flatpickr-day.endRange:focus {
+    background: rgb(var(--primary)) !important;
+    border-color: rgb(var(--primary)) !important;
+    color: rgb(var(--primary-contrast)) !important;
+}
+
+.flatpickr-day.selected.startRange + .endRange:not(:nth-child(7n+1)),
+.flatpickr-day.startRange.startRange + .endRange:not(:nth-child(7n+1)),
+.flatpickr-day.endRange.startRange + .endRange:not(:nth-child(7n+1)) {
+    box-shadow: -10px 0 0 rgb(var(--primary)) !important;
+}

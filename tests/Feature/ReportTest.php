@@ -7,6 +7,8 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
 use App\Models\User;
+use Carbon\Carbon;
+use Database\Seeders\DatabaseSeeder;
 
 test('report by category calculates group totals at database level', function () {
     $region = Region::factory()->create();
@@ -116,4 +118,84 @@ test('report excel export returns a downloadable spreadsheet', function () {
 
     $response->assertStatus(200)
         ->assertHeader('content-disposition');
+});
+
+test('report category defaults to today 00:00 to 23:59 when dates are omitted or empty and filters by region_id', function () {
+    $region1 = Region::factory()->create(['name_uz' => 'Yunusobod filiali']);
+    $region2 = Region::factory()->create(['name_uz' => 'Chilonzor filiali']);
+    $admin = User::factory()->admin()->create(['region_id' => $region1->id]);
+    $operator = User::factory()->operator()->create(['region_id' => $region1->id]);
+    $washer = User::factory()->washer()->create(['region_id' => $region1->id]);
+
+    $catTodayR1 = Category::factory()->create(['name' => 'Bugungi R1', 'price' => 50000]);
+    $catTodayR2 = Category::factory()->create(['name' => 'Bugungi R2', 'price' => 70000]);
+    $catYesterdayR1 = Category::factory()->create(['name' => 'Kechagi R1', 'price' => 90000]);
+
+    // Bugun 00:00:01 (region 1)
+    Order::factory()->create([
+        'region_id' => $region1->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $catTodayR1->id,
+        'price' => 50000,
+        'status' => OrderStatus::DONE,
+        'created_at' => Carbon::today()->startOfDay()->addSecond(),
+    ]);
+
+    // Bugun 23:59:00 (region 2)
+    Order::factory()->create([
+        'region_id' => $region2->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $catTodayR2->id,
+        'price' => 70000,
+        'status' => OrderStatus::DONE,
+        'created_at' => Carbon::today()->endOfDay()->subMinute(),
+    ]);
+
+    // Kecha 23:50:00 (region 1) -> default bugungi hisobotga tushmasligi kerak
+    Order::factory()->create([
+        'region_id' => $region1->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $catYesterdayR1->id,
+        'price' => 90000,
+        'status' => OrderStatus::DONE,
+        'created_at' => Carbon::yesterday()->setHour(23)->setMinute(50),
+    ]);
+
+    $today = Carbon::today()->toDateString();
+
+    // 1. Default holatda (sanasiz) faqat bugungilarni oladi (50k + 70k = 120k), kechagini emas
+    $responseDefault = $this->actingAs($admin)->get('/reports/category');
+    $responseDefault->assertStatus(200)
+        ->assertSee('Bugungi R1')
+        ->assertSee('Bugungi R2')
+        ->assertDontSee('Kechagi R1')
+        ->assertSee('120 000 so&#039;m', false)
+        ->assertSee('value="'.$today.'"', false);
+
+    // 2. Bo'sh date_from=&date_to=&region_id=... bilan filter qilinganda faqat tanlangan filialning bugungi zakaslarini oladi
+    $responseRegion1 = $this->actingAs($admin)->get('/reports/category?date_from=&date_to=&region_id='.$region1->id);
+    $responseRegion1->assertStatus(200)
+        ->assertSee('Bugungi R1')
+        ->assertDontSee('Bugungi R2')
+        ->assertDontSee('Kechagi R1')
+        ->assertSee('50 000 so&#039;m', false);
+
+    // 3. Kecha kunini ham qamrab oluvchi sana berilganda kechagi zakas ham chiqadi
+    $yesterday = Carbon::yesterday()->toDateString();
+    $responseWithYesterday = $this->actingAs($admin)->get("/reports/category?date_from={$yesterday}&date_to={$today}&region_id={$region1->id}");
+    $responseWithYesterday->assertStatus(200)
+        ->assertSee('Bugungi R1')
+        ->assertSee('Kechagi R1')
+        ->assertSee('140 000 so&#039;m', false);
+});
+
+test('database seeder does not duplicate regions or categories when run twice', function () {
+    $this->seed(DatabaseSeeder::class);
+    $this->seed(DatabaseSeeder::class);
+
+    expect(Region::count())->toBe(3)
+        ->and(Category::count())->toBe(4);
 });
