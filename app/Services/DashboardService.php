@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Repositories\Contracts\CarRepositoryInterface;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class DashboardService
@@ -40,11 +41,20 @@ class DashboardService
      */
     public function getStatistics(): array
     {
-        return Cache::remember(self::CACHE_KEY_STATS, self::CACHE_TTL_SECONDS, function (): array {
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $todayDate = Carbon::today($timezone)->toDateString();
+        $cached = Cache::get(self::CACHE_KEY_STATS);
+
+        if (is_array($cached) && ($cached['stats_date'] ?? null) !== $todayDate) {
+            Cache::forget(self::CACHE_KEY_STATS);
+        }
+
+        return Cache::remember(self::CACHE_KEY_STATS, self::CACHE_TTL_SECONDS, function () use ($todayDate): array {
             $totalAmountDone = $this->orderRepository->totalAmountDone();
             $split = $this->reportService->calculateRevenueSplit($totalAmountDone);
 
             return [
+                'stats_date' => $todayDate,
                 'operators_count' => $this->userRepository->countByRole(UserRole::OPERATOR),
                 'washers_count' => $this->userRepository->countByRole(UserRole::WASHER),
                 'total_orders_count' => $this->orderRepository->countAll(),

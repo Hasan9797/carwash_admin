@@ -23,18 +23,30 @@ test('authenticated admin can view dashboard with accurate statistics', function
     $washer = User::factory()->washer()->create(['region_id' => $region->id]);
     $category = Category::factory()->create(['price' => 50000.00]);
 
-    // Bugun bajarilgan 2 ta zakaz
-    Order::factory()->count(2)->create([
+    // Bugun 00:00 dan 23:59 gacha bajarilgan 2 ta zakaz
+    Order::factory()->create([
         'region_id' => $region->id,
         'operator_id' => $operator->id,
         'washer_id' => $washer->id,
         'category_id' => $category->id,
         'price' => 50000.00,
         'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now(),
+        'created_at' => Carbon::today()->startOfDay()->addSecond(),
+        'finished_at' => Carbon::today()->startOfDay()->addMinutes(30),
     ]);
 
-    // Kecha bajarilgan 1 ta zakaz
+    Order::factory()->create([
+        'region_id' => $region->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $category->id,
+        'price' => 50000.00,
+        'status' => OrderStatus::DONE,
+        'created_at' => Carbon::today()->endOfDay()->subMinute(),
+        'finished_at' => Carbon::today()->endOfDay(),
+    ]);
+
+    // Kecha bajarilgan 1 ta zakaz (bugungi dashboard hisobotiga kirmasligi kerak)
     Order::factory()->create([
         'region_id' => $region->id,
         'operator_id' => $operator->id,
@@ -42,7 +54,8 @@ test('authenticated admin can view dashboard with accurate statistics', function
         'category_id' => $category->id,
         'price' => 70000.00,
         'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now()->subDay(),
+        'created_at' => Carbon::yesterday()->setHour(23)->setMinute(50),
+        'finished_at' => Carbon::yesterday()->setHour(23)->setMinute(59),
     ]);
 
     $response = $this->actingAs($admin)->get('/dashboard');
@@ -56,19 +69,19 @@ test('authenticated admin can view dashboard with accurate statistics', function
         ->assertSee('Hodimlar ulushi (50%)')
         ->assertSee('Qolgan foyda')
         ->assertSee('2 ta') // bugun 2 ta
-        ->assertSee('170 000 so&#039;m', false) // 50k*2 + 70k = 170k
-        ->assertSee('85 000 so&#039;m', false); // 170k * 50% = 85k
+        ->assertSee('100 000 so&#039;m', false) // faqat bugungi 50k*2 = 100k
+        ->assertSee('50 000 so&#039;m', false); // 100k * 50% = 50k
 
-    // Keshda statistika saqlanganligini tekshiramiz
+    // Keshda faqat bugungi statistika saqlanganligini tekshiramiz
     expect(Cache::has(DashboardService::CACHE_KEY_STATS))->toBeTrue();
     $cached = Cache::get(DashboardService::CACHE_KEY_STATS);
     expect($cached['today_washed_count'])->toBe(2)
         ->and($cached['washers_count'])->toBe(1)
-        ->and($cached['total_orders_count'])->toBe(3)
-        ->and($cached['done_orders_count'])->toBe(3)
+        ->and($cached['total_orders_count'])->toBe(2)
+        ->and($cached['done_orders_count'])->toBe(2)
         ->and($cached)->not->toHaveKey('admins_count')
         ->and($cached['washer_share_percent'])->toBe(50)
-        ->and((float) $cached['washers_share'])->toBe(85000.0)
-        ->and((float) $cached['owner_profit'])->toBe(85000.0);
-    expect((float) $cached['total_amount_done'])->toBe(170000.00);
+        ->and((float) $cached['washers_share'])->toBe(50000.0)
+        ->and((float) $cached['owner_profit'])->toBe(50000.0);
+    expect((float) $cached['total_amount_done'])->toBe(100000.00);
 });

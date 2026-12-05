@@ -70,29 +70,52 @@ class OrderRepository implements OrderRepositoryInterface
 
     public function countTodayWashed(): int
     {
+        [$start, $end] = $this->todayBounds();
+
         return Order::query()
             ->where('status', OrderStatus::DONE->value)
-            ->whereDate('finished_at', Carbon::today())
+            ->whereBetween('finished_at', [$start, $end])
             ->count();
     }
 
     public function countAll(): int
     {
-        return Order::query()->count();
+        [$start, $end] = $this->todayBounds();
+
+        return Order::query()
+            ->whereBetween('created_at', [$start, $end])
+            ->count();
     }
 
     public function countDone(): int
     {
+        [$start, $end] = $this->todayBounds();
+
         return Order::query()
             ->where('status', OrderStatus::DONE->value)
+            ->whereBetween('created_at', [$start, $end])
             ->count();
     }
 
     public function totalAmountDone(): float
     {
+        [$start, $end] = $this->todayBounds();
+
         return (float) Order::query()
             ->where('status', OrderStatus::DONE->value)
+            ->whereBetween('created_at', [$start, $end])
             ->sum('price');
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function todayBounds(): array
+    {
+        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
+        $today = Carbon::today($timezone);
+
+        return [$today->copy()->startOfDay(), $today->copy()->endOfDay()];
     }
 
     public function getWeeklyCompletedOrders(): array
