@@ -20,6 +20,8 @@ return [
     'operators_subtext' => 'Приемщики заказов',
     'admins_count' => 'Количество админов',
     'admins_subtext' => 'Администраторы системы',
+    'washers_share' => 'Доля сотрудников',
+    'owner_profit' => 'Оставшаяся прибыль',
     'avg_wash_time' => 'Среднее время мойки',
     'minutes' => 'мин',
     'avg_wash_time_subtext' => 'По завершенным сегодня заказам',

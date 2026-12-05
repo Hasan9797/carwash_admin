@@ -64,10 +64,13 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <x-stat-card :title="__('reports.total_orders_count')" :value="$totalOrders . ' ' . __('dashboard.pcs')" color="primary" />
         <x-stat-card :title="__('reports.total_revenue')" :value="format_money($totalAmount)" color="success" />
-        <x-stat-card 
-            :title="__('reports.average_check')" 
-            :value="format_money($totalOrders > 0 ? ($totalAmount / $totalOrders) : 0)" 
-            color="info" 
+        <x-revenue-split-card
+            :percent="$revenueSplit['washer_share_percent']"
+            :washers-share="$revenueSplit['washers_share']"
+            :owner-profit="$revenueSplit['owner_profit']"
+            :washers-label="__('reports.washers_share')"
+            :owner-label="__('reports.owner_profit')"
+            color="info"
         />
     </div>
 

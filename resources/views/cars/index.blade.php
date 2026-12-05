@@ -43,6 +43,9 @@
             </x-slot>
 
             @foreach($cars as $car)
+                @php
+                    $displayOrder = $car->latestOrder ?? ($activeOrdersByPlate[$car->plate_number] ?? null);
+                @endphp
                 <tr class="hover:bg-table-hover transition-colors">
                     <td class="px-4 py-3 text-xs text-muted">#{{ $car->id }}</td>
                     <td class="px-4 py-3">
@@ -64,9 +67,9 @@
                         {{ $car->detected_at ? format_datetime($car->detected_at) : '—' }}
                     </td>
                     <td class="px-4 py-3">
-                        @if($car->latestOrder)
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border {{ $car->latestOrder->status->badgeClass() }}">
-                                #{{ $car->latestOrder->id }}: {{ $car->latestOrder->status->label() }}
+                        @if($displayOrder)
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border {{ $displayOrder->status->badgeClass() }}">
+                                #{{ $displayOrder->id }}: {{ $displayOrder->status->label() }}
                             </span>
                         @else
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-warning-soft text-warning border border-warning/30">
@@ -76,7 +79,7 @@
                     </td>
                     <td class="px-4 py-3 text-right">
                         <div class="flex items-center justify-end gap-2">
-                            @if(auth()->user()?->isOperator() && !$car->latestOrder)
+                            @if(auth()->user()?->isOperator() && !$displayOrder)
                                 <a href="{{ route('orders.create', ['car_id' => $car->id]) }}">
                                     <x-button variant="primary" size="sm">
                                         {{ __('cars.open_order_btn') }}

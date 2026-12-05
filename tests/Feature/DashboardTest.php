@@ -52,8 +52,12 @@ test('authenticated admin can view dashboard with accurate statistics', function
         ->assertSee('Barcha zakazlar')
         ->assertSee('Bugun yuvilgan mashinalar')
         ->assertSee('Yuvuvchilar soni')
+        ->assertDontSee('Adminlar soni')
+        ->assertSee('Hodimlar ulushi (50%)')
+        ->assertSee('Qolgan foyda')
         ->assertSee('2 ta') // bugun 2 ta
-        ->assertSee('170 000 so&#039;m', false); // 50k*2 + 70k = 170k
+        ->assertSee('170 000 so&#039;m', false) // 50k*2 + 70k = 170k
+        ->assertSee('85 000 so&#039;m', false); // 170k * 50% = 85k
 
     // Keshda statistika saqlanganligini tekshiramiz
     expect(Cache::has(DashboardService::CACHE_KEY_STATS))->toBeTrue();
@@ -61,6 +65,10 @@ test('authenticated admin can view dashboard with accurate statistics', function
     expect($cached['today_washed_count'])->toBe(2)
         ->and($cached['washers_count'])->toBe(1)
         ->and($cached['total_orders_count'])->toBe(3)
-        ->and($cached['done_orders_count'])->toBe(3);
+        ->and($cached['done_orders_count'])->toBe(3)
+        ->and($cached)->not->toHaveKey('admins_count')
+        ->and($cached['washer_share_percent'])->toBe(50)
+        ->and((float) $cached['washers_share'])->toBe(85000.0)
+        ->and((float) $cached['owner_profit'])->toBe(85000.0);
     expect((float) $cached['total_amount_done'])->toBe(170000.00);
 });

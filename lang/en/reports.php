@@ -22,4 +22,6 @@ return [
     'total_revenue' => 'Total Revenue',
     'total_label' => 'TOTAL',
     'branch_select' => 'Branch',
+    'washers_share' => 'Staff Share',
+    'owner_profit' => 'Remaining Profit',
 ];

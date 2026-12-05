@@ -22,4 +22,6 @@ return [
     'total_revenue' => 'Общая выручка',
     'total_label' => 'ИТОГО',
     'branch_select' => 'Филиал',
+    'washers_share' => 'Доля сотрудников',
+    'owner_profit' => 'Оставшаяся прибыль',
 ];

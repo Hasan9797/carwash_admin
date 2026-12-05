@@ -199,3 +199,47 @@ test('database seeder does not duplicate regions or categories when run twice', 
     expect(Region::count())->toBe(3)
         ->and(Category::count())->toBe(4);
 });
+
+test('report category displays revenue split card matching filtered revenue while keeping average check in table', function () {
+    $region1 = Region::factory()->create(['name_uz' => 'Filial 1']);
+    $region2 = Region::factory()->create(['name_uz' => 'Filial 2']);
+    $admin = User::factory()->admin()->create(['region_id' => $region1->id]);
+    $operator = User::factory()->operator()->create(['region_id' => $region1->id]);
+    $washer = User::factory()->washer()->create(['region_id' => $region1->id]);
+    $cat = Category::factory()->create(['name' => 'Kompleks', 'price' => 325000]);
+
+    // Region 1: 2 x 325 000 = 650 000
+    Order::factory()->count(2)->create([
+        'region_id' => $region1->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $cat->id,
+        'price' => 325000,
+        'status' => OrderStatus::DONE,
+    ]);
+
+    // Region 2: 1 x 200 000
+    Order::factory()->create([
+        'region_id' => $region2->id,
+        'operator_id' => $operator->id,
+        'washer_id' => $washer->id,
+        'category_id' => $cat->id,
+        'price' => 200000,
+        'status' => OrderStatus::DONE,
+    ]);
+
+    // Umumiy: 850 000 -> 425 000 / 425 000
+    $this->actingAs($admin)->get('/reports/category')
+        ->assertOk()
+        ->assertSee('Hodimlar ulushi (50%)')
+        ->assertSee('Qolgan foyda')
+        ->assertSee('850 000 so&#039;m', false)
+        ->assertSee('425 000 so&#039;m', false)
+        ->assertSee("O&#039;rtacha chek", false); // jadval ustunida qoladi
+
+    // Filial 1 filtri: 650 000 -> 325 000 / 325 000
+    $this->actingAs($admin)->get('/reports/category?region_id='.$region1->id)
+        ->assertOk()
+        ->assertSee('650 000 so&#039;m', false)
+        ->assertSee('325 000 so&#039;m', false);
+});

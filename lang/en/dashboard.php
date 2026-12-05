@@ -20,6 +20,8 @@ return [
     'operators_subtext' => 'Order receivers',
     'admins_count' => 'Number of Admins',
     'admins_subtext' => 'System administrators',
+    'washers_share' => 'Staff Share',
+    'owner_profit' => 'Remaining Profit',
     'avg_wash_time' => 'Avg Wash Time',
     'minutes' => 'min',
     'avg_wash_time_subtext' => 'Based on orders completed today',

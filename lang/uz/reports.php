@@ -22,4 +22,6 @@ return [
     'total_revenue' => 'Jami tushum',
     'total_label' => 'JAMI',
     'branch_select' => 'Filial',
+    'washers_share' => 'Hodimlar ulushi',
+    'owner_profit' => 'Qolgan foyda',
 ];

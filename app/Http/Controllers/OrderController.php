@@ -8,6 +8,8 @@ use App\DTO\OrderFilterDTO;
 use App\Enums\OrderStatus;
 use App\Http\Requests\OrderCreateRequest;
 use App\Http\Requests\OrderStatusUpdateRequest;
+use App\Models\Car;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\CarService;
 use App\Services\CategoryService;
@@ -90,6 +92,21 @@ class OrderController extends Controller
             : new Collection;
         $recentCars = $this->carService->getRecentUnordered(20);
 
+        $selectedCarId = $request->query('car_id');
+        if ($selectedCarId) {
+            $selectedCar = Car::query()->find((int) $selectedCarId);
+            $hasActiveForPlate = $selectedCar && Order::query()
+                ->where('plate_number', $selectedCar->plate_number)
+                ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+                ->exists();
+
+            if (! $selectedCar || $selectedCar->orders()->exists() || $hasActiveForPlate) {
+                $selectedCarId = null;
+            } elseif (! $recentCars->contains('id', $selectedCar->id)) {
+                $recentCars->prepend($selectedCar);
+            }
+        }
+
         $categoriesPrices = $categories->pluck('price', 'id')->map(fn($p) => (float) $p)->all();
         $recentCarsData = $recentCars->map(fn($car) => [
             'id' => $car->id,
@@ -105,14 +122,19 @@ class OrderController extends Controller
             'recentCarsData' => $recentCarsData,
             'categoriesPrices' => $categoriesPrices,
             'operatorRegion' => $creator?->region,
-            'selectedCarId' => $request->query('car_id'),
+            'selectedCarId' => $selectedCarId,
         ]);
     }
 
     public function store(OrderCreateRequest $request): RedirectResponse
     {
         $dto = $request->toDto();
-        $order = $this->orderService->create($dto);
+
+        try {
+            $order = $this->orderService->create($dto);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('orders.index')->with('success', __('common.order_created', ['id' => $order->id]));
     }

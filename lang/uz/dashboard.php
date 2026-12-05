@@ -20,6 +20,8 @@ return [
     'operators_subtext' => 'Zakaz qabul qiluvchilar',
     'admins_count' => 'Adminlar soni',
     'admins_subtext' => "Tizim ma'murlari",
+    'washers_share' => 'Hodimlar ulushi',
+    'owner_profit' => 'Qolgan foyda',
     'avg_wash_time' => "O'rtacha yuvish vaqti",
     'minutes' => 'daqiqa',
     'avg_wash_time_subtext' => "Bugun yakunlangan zakazlar bo'yicha",

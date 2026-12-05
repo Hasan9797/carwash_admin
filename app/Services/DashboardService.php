@@ -22,30 +22,38 @@ class DashboardService
         protected OrderRepositoryInterface $orderRepository,
         protected UserRepositoryInterface $userRepository,
         protected CarRepositoryInterface $carRepository,
+        protected ReportService $reportService,
     ) {}
 
     /**
      * @return array{
      *     operators_count: int,
-     *     admins_count: int,
      *     washers_count: int,
      *     total_orders_count: int,
      *     done_orders_count: int,
      *     today_washed_count: int,
-     *     total_amount_done: float
+     *     total_amount_done: float,
+     *     washer_share_percent: int,
+     *     washers_share: float,
+     *     owner_profit: float
      * }
      */
     public function getStatistics(): array
     {
         return Cache::remember(self::CACHE_KEY_STATS, self::CACHE_TTL_SECONDS, function (): array {
+            $totalAmountDone = $this->orderRepository->totalAmountDone();
+            $split = $this->reportService->calculateRevenueSplit($totalAmountDone);
+
             return [
                 'operators_count' => $this->userRepository->countByRole(UserRole::OPERATOR),
-                'admins_count' => $this->userRepository->countByRole(UserRole::ADMIN),
                 'washers_count' => $this->userRepository->countByRole(UserRole::WASHER),
                 'total_orders_count' => $this->orderRepository->countAll(),
                 'done_orders_count' => $this->orderRepository->countDone(),
                 'today_washed_count' => $this->orderRepository->countTodayWashed(),
-                'total_amount_done' => $this->orderRepository->totalAmountDone(),
+                'total_amount_done' => $totalAmountDone,
+                'washer_share_percent' => $split['washer_share_percent'],
+                'washers_share' => $split['washers_share'],
+                'owner_profit' => $split['owner_profit'],
             ];
         });
     }

@@ -22,4 +22,6 @@ return [
     'total_revenue' => 'Жами тушум',
     'total_label' => 'ЖАМИ',
     'branch_select' => 'Филиал',
+    'washers_share' => 'Ходимлар улуши',
+    'owner_profit' => 'Қолган фойда',
 ];

@@ -20,6 +20,8 @@ return [
     'operators_subtext' => 'Заказ қабул қилувчилар',
     'admins_count' => 'Админлар сони',
     'admins_subtext' => 'Тизим маъмурлари',
+    'washers_share' => 'Ходимлар улуши',
+    'owner_profit' => 'Қолган фойда',
     'avg_wash_time' => 'Ўртача ювиш вақти',
     'minutes' => 'дақиқа',
     'avg_wash_time_subtext' => 'Бугун якунланган заказлар бўйича',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repositories\Eloquent;
 
+use App\Enums\OrderStatus;
 use App\Models\Car;
 use App\Repositories\Contracts\CarRepositoryInterface;
 use Carbon\Carbon;
@@ -43,9 +44,14 @@ class CarRepository implements CarRepositoryInterface
 
     public function getRecentUnordered(int $limit = 15): Collection
     {
-        // Oxirgi 24 soatda kelgan va hali zakazga ulanmagan mashinalar
+        // Oxirgi 24 soatda kelgan, hali zakazga ulanmagan va faol zakazi bo'lmagan mashinalar
         return Car::query()
             ->whereDoesntHave('orders')
+            ->whereNotIn('plate_number', function ($sub) {
+                $sub->select('plate_number')
+                    ->from('orders')
+                    ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value]);
+            })
             ->where('detected_at', '>=', Carbon::now()->subHours(24))
             ->orderBy('detected_at', 'desc')
             ->limit($limit)

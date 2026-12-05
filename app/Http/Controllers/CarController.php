@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
+use App\Models\Order;
 use App\Services\CarService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -18,10 +20,17 @@ class CarController extends Controller
     {
         $search = $request->input('search');
         $cars = $this->carService->paginate($search, 15);
+        $activeOrdersByPlate = Order::query()
+            ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+            ->orderByDesc('id')
+            ->get()
+            ->unique('plate_number')
+            ->keyBy('plate_number');
 
         return view('cars.index', [
             'cars' => $cars,
             'search' => $search,
+            'activeOrdersByPlate' => $activeOrdersByPlate,
         ]);
     }
 
@@ -32,8 +41,14 @@ class CarController extends Controller
             abort(404, 'Avtomobil topilmadi.');
         }
 
+        $hasActiveOrderForPlate = Order::query()
+            ->where('plate_number', $car->plate_number)
+            ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+            ->exists();
+
         return view('cars.show', [
             'car' => $car,
+            'hasActiveOrderForPlate' => $hasActiveOrderForPlate,
         ]);
     }
 }

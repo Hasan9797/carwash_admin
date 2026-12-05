@@ -29,13 +29,17 @@ class ReportController extends Controller
         $filter = $this->buildFilter($request);
         $data = $this->reportService->getByCategory($filter);
         $regions = $this->regionService->listActive();
+        $totalOrders = $data->sum('orders_count');
+        $totalAmount = (float) $data->sum('total_amount');
+        $revenueSplit = $this->reportService->calculateRevenueSplit($totalAmount);
 
         return view('reports.category', [
             'data' => $data,
             'regions' => $regions,
             'filter' => $filter,
-            'totalOrders' => $data->sum('orders_count'),
-            'totalAmount' => $data->sum('total_amount'),
+            'totalOrders' => $totalOrders,
+            'totalAmount' => $totalAmount,
+            'revenueSplit' => $revenueSplit,
         ]);
     }
 

@@ -49,8 +49,33 @@ class OrderService
         $washer = $this->userRepository->findById($dto->washerId);
 
         $order = DB::transaction(function () use ($dto, $category, $washer, $normalizedPlate) {
+            $carId = $dto->carId;
+
+            if ($carId !== null) {
+                if (Order::query()->where('car_id', $carId)->exists()) {
+                    throw new InvalidArgumentException("Ushbu kamera yozuvi bo'yicha allaqachon zakaz ochilgan.");
+                }
+            } else {
+                $matchedCarId = Car::query()
+                    ->where('plate_number', $normalizedPlate)
+                    ->whereDoesntHave('orders')
+                    ->orderByDesc('detected_at')
+                    ->orderByDesc('id')
+                    ->value('id');
+                $carId = $matchedCarId ? (int) $matchedCarId : null;
+            }
+
+            $hasActiveOrder = Order::query()
+                ->where('plate_number', $normalizedPlate)
+                ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+                ->exists();
+
+            if ($hasActiveOrder) {
+                throw new InvalidArgumentException("Ushbu avtomobil ({$normalizedPlate}) uchun allaqachon faol zakaz mavjud.");
+            }
+
             $order = $this->orderRepository->create([
-                'car_id' => $dto->carId,
+                'car_id' => $carId,
                 'plate_number' => $normalizedPlate,
                 'category_id' => $category->id,
                 'operator_id' => $dto->operatorId,

@@ -33,4 +33,21 @@ class ReportService
     {
         return $this->orderRepository->reportByWasher($filter);
     }
+
+    /**
+     * @return array{washer_share_percent: int, washers_share: float, owner_profit: float}
+     */
+    public function calculateRevenueSplit(float|int $totalAmount): array
+    {
+        $total = (float) $totalAmount;
+        $percent = (int) config('carwash.washer_share_percent', 50);
+        $washersShare = (float) round($total * $percent / 100);
+        $ownerProfit = (float) round($total - $washersShare);
+
+        return [
+            'washer_share_percent' => $percent,
+            'washers_share' => $washersShare,
+            'owner_profit' => $ownerProfit,
+        ];
+    }
 }
