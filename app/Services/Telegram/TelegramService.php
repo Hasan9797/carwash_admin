@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Telegram;
 
-use App\Models\Order;
-use App\Models\User;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -329,28 +326,5 @@ class TelegramService
         } catch (\Throwable $e) {
             return ['ok' => false, 'description' => $e->getMessage()];
         }
-    }
-
-    public function sendOrderAssignedNotification(Order $order, User $washer): bool
-    {
-        if (! $washer->is_active || empty($washer->chat_id) || ! $this->isConfigured()) {
-            return false;
-        }
-
-        $order->loadMissing(['category']);
-
-        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
-        $categoryName = e($order->category?->getTranslation('name', 'uz') ?: '—');
-        $createdAt = ($order->created_at ? $order->created_at->copy()->timezone($timezone) : Carbon::now($timezone))->format('H:i');
-        $plate = e($order->plate_number);
-
-        $text = "🆕 <b>Sizda bugun uchun yangi zakas bor</b>\n"
-            ."🧼 Kategoriya: <b>{$categoryName}</b>\n"
-            ."🕒 Yaratilgan vaqt: {$createdAt}\n"
-            ."🚗 Mashina raqami: <code>{$plate}</code>";
-
-        $res = $this->sendMessage($washer->chat_id, $text);
-
-        return $res !== false;
     }
 }

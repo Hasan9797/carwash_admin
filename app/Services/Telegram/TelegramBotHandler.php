@@ -4,28 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Telegram;
 
-use App\Enums\OrderStatus;
-use App\Models\Order;
 use App\Models\Region;
 use App\Models\User;
-use App\Repositories\Contracts\OrderRepositoryInterface;
-use App\Services\OrderService;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class TelegramBotHandler
 {
-    private const string WASHER_LIST_CACHE_PREFIX = 'tg_washer_list_msgs:';
-
-    private const string WASHER_WARN_CACHE_PREFIX = 'tg_washer_warn_msg:';
-
     public function __construct(
         protected TelegramService $telegram,
         protected TelegramReportService $reportService,
         protected TelegramCalendarService $calendarService,
-        protected OrderService $orderService,
-        protected OrderRepositoryInterface $orderRepository,
     ) {}
 
     public function handleUpdate(array $update): void
@@ -70,10 +59,10 @@ class TelegramBotHandler
             return;
         }
 
-        if ($user->isOperator()) {
+        if (! $user->isAdmin()) {
             $this->telegram->sendMessage(
                 $chatId,
-                'Bu bot admin va yuvuvchilar uchun',
+                'Bu bot faqat adminlar uchun',
                 ['remove_keyboard' => true]
             );
 
@@ -86,15 +75,7 @@ class TelegramBotHandler
             return;
         }
 
-        if ($user->isAdmin()) {
-            $this->handleAdminCommand($chatId, $text);
-
-            return;
-        }
-
-        if ($user->isWasher()) {
-            $this->handleWasherCommand($user, $chatId, $text);
-        }
+        $this->handleAdminCommand($chatId, $text);
     }
 
     protected function handleCallbackQuery(array $callbackQuery): void
@@ -115,31 +96,13 @@ class TelegramBotHandler
             return;
         }
 
-        if ($user->isOperator()) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Bu bot admin va yuvuvchilar uchun', true);
-
-            return;
-        }
-
-        if (str_starts_with($data, 'finish_order_')) {
-            if (! $user->isWasher()) {
-                $this->telegram->answerCallbackQuery($callbackId, 'Bu amal faqat yuvuvchilar uchun', true);
-
-                return;
-            }
-
-            $this->handleFinishOrderCallback($user, $chatId, $messageId, $callbackId, $data);
+        if (! $user->isAdmin()) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Bu bot faqat adminlar uchun', true);
 
             return;
         }
 
         if (str_starts_with($data, 'rep:')) {
-            if (! $user->isAdmin()) {
-                $this->telegram->answerCallbackQuery($callbackId, 'Bu amal faqat adminlar uchun', true);
-
-                return;
-            }
-
             $this->handleAdminReportCallback($chatId, $messageId, $callbackId, $data);
         }
     }
@@ -148,197 +111,18 @@ class TelegramBotHandler
     {
         $name = e($user->name);
 
-        if ($user->isAdmin()) {
-            $keyboard = [
-                'keyboard' => [
-                    [['text' => '👥 Hodimlar'], ['text' => '🏢 Filiallar']],
-                    [['text' => '📊 Hisobotlar']],
-                ],
-                'resize_keyboard' => true,
-            ];
+        $keyboard = [
+            'keyboard' => [
+                [['text' => '👥 Hodimlar'], ['text' => '🏢 Filiallar']],
+                [['text' => '📊 Hisobotlar']],
+            ],
+            'resize_keyboard' => true,
+        ];
 
-            $text = "Assalomu alaykum, <b>{$name}</b>!\n"
-                ."Kerakli bo'limni tanlang:";
+        $text = "Assalomu alaykum, <b>{$name}</b>!\n"
+            ."Kerakli bo'limni tanlang:";
 
-            $this->telegram->sendMessage($chatId, $text, $keyboard);
-
-            return;
-        }
-
-        if ($user->isWasher()) {
-            $keyboard = [
-                'keyboard' => [
-                    [['text' => '📋 Mening zakaslarim']],
-                ],
-                'resize_keyboard' => true,
-            ];
-
-            $text = "Assalomu alaykum, <b>{$name}</b>!\n"
-                ."Bugungi zakaslaringizni ko'rish uchun quyidagi tugmani bosing:";
-
-            $this->telegram->sendMessage($chatId, $text, $keyboard);
-        }
-    }
-
-    protected function handleWasherCommand(User $user, string|int $chatId, string $text): void
-    {
-        if (in_array($text, ['📋 Mening zakaslarim', 'Mening zakaslarim', '/myorders'], true)) {
-            $this->sendWasherTodayOrders($user, $chatId);
-
-            return;
-        }
-
-        $this->telegram->sendMessage(
-            $chatId,
-            'Iltimos, «📋 Mening zakaslarim» tugmasidan foydalaning.'
-        );
-    }
-
-    protected function sendWasherTodayOrders(User $user, string|int $chatId): void
-    {
-        $this->deleteTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX);
-        $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
-
-        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
-        $todayStart = Carbon::today($timezone)->startOfDay();
-        $todayEnd = Carbon::today($timezone)->endOfDay();
-
-        $orders = Order::query()
-            ->with(['category'])
-            ->where('washer_id', $user->id)
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
-
-        if ($orders->isEmpty()) {
-            $res = $this->telegram->sendMessage($chatId, "📋 Bugun uchun sizda zakaslar yo'q.");
-            if (is_array($res) && isset($res['result']['message_id'])) {
-                $this->storeTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX, [(int) $res['result']['message_id']]);
-            }
-
-            return;
-        }
-
-        $sentMessageIds = [];
-
-        foreach ($orders as $order) {
-            $categoryName = e($order->category?->getTranslation('name', 'uz') ?: '—');
-            $createdTime = $order->created_at?->copy()->timezone($timezone)->format('H:i') ?? '—';
-            $plate = e($order->plate_number);
-            $statusLabel = e($order->status->label('uz'));
-
-            $ordText = "🧼 Kategoriya: <b>{$categoryName}</b>\n"
-                ."🕒 Vaqt: {$createdTime}\n"
-                ."🚗 Mashina raqami: <code>{$plate}</code>\n"
-                ."📌 Holati: <b>{$statusLabel}</b>";
-
-            $isUnfinished = in_array($order->status, [OrderStatus::NEW, OrderStatus::IN_PROGRESS], true);
-            $markup = $isUnfinished
-                ? [
-                    'inline_keyboard' => [
-                        [
-                            [
-                                'text' => '✅ Yakunlash',
-                                'callback_data' => "finish_order_{$order->id}",
-                            ],
-                        ],
-                    ],
-                ]
-                : [];
-
-            $res = $this->telegram->sendMessage($chatId, $ordText, $markup);
-            if (is_array($res) && isset($res['result']['message_id'])) {
-                $sentMessageIds[] = (int) $res['result']['message_id'];
-            }
-        }
-
-        if ($sentMessageIds !== []) {
-            $this->storeTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX, $sentMessageIds);
-        }
-    }
-
-    protected function handleFinishOrderCallback(
-        User $user,
-        string|int $chatId,
-        ?int $messageId,
-        string $callbackId,
-        string $data
-    ): void {
-        $orderId = (int) substr($data, 13);
-        $order = $this->orderRepository->findById($orderId);
-
-        if (! $order) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Zakas topilmadi!', true);
-
-            return;
-        }
-
-        if ($order->washer_id !== $user->id) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Ushbu zakas sizga biriktirilmagan!', true);
-
-            return;
-        }
-
-        if ($order->status === OrderStatus::DONE) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Bu zakas allaqachon yakunlangan', true);
-
-            return;
-        }
-
-        if ($order->status === OrderStatus::CANCELLED) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Bu zakas bekor qilingan', true);
-
-            return;
-        }
-
-        $timezone = (string) config('app.timezone', 'Asia/Tashkent');
-        $now = Carbon::now($timezone);
-        $createdAt = $order->created_at?->copy()->timezone($timezone);
-
-        if ($createdAt && $createdAt->copy()->addMinutes(10)->gt($now)) {
-            $this->telegram->answerCallbackQuery($callbackId);
-            $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
-
-            $warnRes = $this->telegram->sendMessage(
-                $chatId,
-                "⏳ 10 daqiqa o'tmasdan yakunlay olmaysiz"
-            );
-
-            if (is_array($warnRes) && isset($warnRes['result']['message_id'])) {
-                $this->storeTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX, [(int) $warnRes['result']['message_id']]);
-            }
-
-            return;
-        }
-
-        if ($order->status === OrderStatus::NEW) {
-            $this->orderService->updateStatus($order->id, OrderStatus::IN_PROGRESS);
-        }
-
-        $success = $this->orderService->updateStatus($order->id, OrderStatus::DONE);
-
-        if (! $success) {
-            $this->telegram->answerCallbackQuery($callbackId, "Zakas holatini o'zgartirib bo'lmadi!", true);
-
-            return;
-        }
-
-        $this->telegram->answerCallbackQuery($callbackId, 'Zakas yakunlandi ✅');
-
-        $deletedIds = $this->deleteTrackedMessages($chatId, self::WASHER_LIST_CACHE_PREFIX);
-        $this->deleteTrackedMessages($chatId, self::WASHER_WARN_CACHE_PREFIX);
-
-        if ($messageId !== null && ! in_array($messageId, $deletedIds, true)) {
-            $this->telegram->deleteMessage($chatId, $messageId);
-        }
-
-        $plate = e($order->plate_number);
-        $this->telegram->sendMessage(
-            $chatId,
-            "✅ <b>Zakas yakunlandi</b>\n"
-            ."🚗 Mashina raqami: <code>{$plate}</code>"
-        );
+        $this->telegram->sendMessage($chatId, $text, $keyboard);
     }
 
     protected function handleAdminCommand(string|int $chatId, string $text): void
@@ -704,33 +488,5 @@ class TelegramBotHandler
         }
 
         $this->telegram->sendMessage($chatId, $text, $replyMarkup);
-    }
-
-    protected function cacheKey(string $prefix, string|int $chatId): string
-    {
-        return $prefix.(string) $chatId;
-    }
-
-    /**
-     * @param  array<int, int>  $messageIds
-     */
-    protected function storeTrackedMessages(string|int $chatId, string $prefix, array $messageIds): void
-    {
-        Cache::put($this->cacheKey($prefix, $chatId), $messageIds, now()->addHours(48));
-    }
-
-    /**
-     * @return array<int, int>
-     */
-    protected function deleteTrackedMessages(string|int $chatId, string $prefix): array
-    {
-        $key = $this->cacheKey($prefix, $chatId);
-        $messageIds = (array) Cache::pull($key, []);
-
-        foreach ($messageIds as $msgId) {
-            $this->telegram->deleteMessage($chatId, (int) $msgId);
-        }
-
-        return array_map('intval', $messageIds);
     }
 }

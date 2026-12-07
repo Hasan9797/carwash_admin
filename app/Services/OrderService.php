@@ -12,7 +12,6 @@ use App\Models\Order;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
-use App\Services\Telegram\TelegramService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +24,6 @@ class OrderService
         protected CategoryRepositoryInterface $categoryRepository,
         protected DashboardService $dashboardService,
         protected UserRepositoryInterface $userRepository,
-        protected TelegramService $telegramService,
     ) {}
 
     public function paginate(OrderFilterDTO $filter): LengthAwarePaginator
@@ -93,14 +91,6 @@ class OrderService
 
             return $order;
         });
-
-        if ($washer && ! empty($washer->chat_id)) {
-            try {
-                $this->telegramService->sendOrderAssignedNotification($order, $washer);
-            } catch (\Throwable $e) {
-                Log::warning('Telegram notification error: ' . $e->getMessage());
-            }
-        }
 
         return $order;
     }

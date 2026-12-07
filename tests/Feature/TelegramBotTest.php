@@ -97,23 +97,23 @@ test('inactive user is denied on message and callback', function () {
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
     ]);
 
-    $this->washer->update(['is_active' => false]);
+    $this->admin->update(['is_active' => false]);
 
     $handler = app(TelegramBotHandler::class);
     $handler->handleUpdate([
         'message' => [
-            'chat' => ['id' => 777888999],
-            'text' => '📋 Mening zakaslarim',
+            'chat' => ['id' => 111222333],
+            'text' => '/start',
         ],
     ]);
 
     $handler->handleUpdate([
         'callback_query' => [
             'id' => 'cb_inactive',
-            'from' => ['id' => 777888999],
-            'data' => 'finish_order_1',
+            'from' => ['id' => 111222333],
+            'data' => 'rep:period:all:0:daily',
             'message' => [
-                'chat' => ['id' => 777888999],
+                'chat' => ['id' => 111222333],
                 'message_id' => 10,
             ],
         ],
@@ -131,9 +131,20 @@ test('inactive user is denied on message and callback', function () {
     });
 });
 
-test('operator gets restricted message on bot access', function () {
+test('operator and washer get restricted message on bot access and cannot use callbacks', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $order = Order::create([
+        'plate_number' => '01W999WW',
+        'category_id' => $this->category->id,
+        'operator_id' => $this->operator->id,
+        'washer_id' => $this->washer->id,
+        'washer_name' => $this->washer->name,
+        'region_id' => $this->region->id,
+        'price' => $this->category->price,
+        'status' => OrderStatus::IN_PROGRESS,
     ]);
 
     $handler = app(TelegramBotHandler::class);
@@ -144,10 +155,44 @@ test('operator gets restricted message on bot access', function () {
         ],
     ]);
 
+    $handler->handleUpdate([
+        'message' => [
+            'chat' => ['id' => 777888999],
+            'text' => '/start',
+        ],
+    ]);
+
+    $handler->handleUpdate([
+        'callback_query' => [
+            'id' => 'cb_washer_denied',
+            'from' => ['id' => 777888999],
+            'data' => "finish_order_{$order->id}",
+            'message' => [
+                'chat' => ['id' => 777888999],
+                'message_id' => 15,
+            ],
+        ],
+    ]);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
+
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'sendMessage')
             && $request['chat_id'] === 444555666
-            && $request['text'] === 'Bu bot admin va yuvuvchilar uchun';
+            && $request['text'] === 'Bu bot faqat adminlar uchun';
+    });
+
+    Http::assertSent(function ($request) {
+        return str_contains($request->url(), 'sendMessage')
+            && $request['chat_id'] === 777888999
+            && $request['text'] === 'Bu bot faqat adminlar uchun'
+            && str_contains((string) ($request['reply_markup'] ?? ''), 'remove_keyboard');
+    });
+
+    Http::assertSent(function ($request) {
+        return str_contains($request->url(), 'answerCallbackQuery')
+            && $request['callback_query_id'] === 'cb_washer_denied'
+            && $request['text'] === 'Bu bot faqat adminlar uchun';
     });
 });
 
@@ -216,7 +261,7 @@ test('operator without region_id cannot create an order', function () {
     $this->assertDatabaseMissing('orders', ['plate_number' => '01Z999ZZ']);
 });
 
-test('order creation notifies washer without buttons in requested format', function () {
+test('order creation does not send telegram notification to washer', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
     ]);
@@ -234,243 +279,7 @@ test('order creation notifies washer without buttons in requested format', funct
 
     $orderService->create($dto);
 
-    Http::assertSent(function ($request) {
-        return str_contains($request->url(), 'sendMessage')
-            && (string) $request['chat_id'] === '777888999'
-            && str_contains($request['text'], 'Sizda bugun uchun yangi zakas bor')
-            && str_contains($request['text'], 'VIP Yuvish')
-            && str_contains($request['text'], '01N555NN')
-            && ! isset($request['reply_markup']);
-    });
-});
-
-test('washer my orders shows only today orders and cleans up old messages on repeat press', function () {
-    $msgCounter = 100;
-    Http::fake(function () use (&$msgCounter) {
-        $msgCounter++;
-
-        return Http::response([
-            'ok' => true,
-            'result' => ['message_id' => $msgCounter],
-        ], 200);
-    });
-
-    $tz = config('app.timezone');
-
-    // Kechagi zakas - chiqmasligi kerak
-    $yesterdayOrder = Order::create([
-        'plate_number' => '01Y111YY',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'washer_name' => $this->washer->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::IN_PROGRESS,
-    ]);
-    $yesterdayOrder->timestamps = false;
-    $yesterdayOrder->forceFill(['created_at' => Carbon::yesterday($tz)->setTime(15, 0)])->save();
-
-    // Bugungi tugallanmagan zakas - tugmasi bo'lishi kerak
-    $todayPending = Order::create([
-        'plate_number' => '01W999WW',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'washer_name' => $this->washer->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::IN_PROGRESS,
-    ]);
-
-    // Bugungi tugallangan zakas - tugmasi bo'lmasligi kerak
-    $todayDone = Order::create([
-        'plate_number' => '01D222DD',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'washer_name' => $this->washer->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now($tz),
-    ]);
-
-    $handler = app(TelegramBotHandler::class);
-
-    $handler->handleUpdate([
-        'message' => [
-            'chat' => ['id' => 777888999],
-            'text' => '📋 Mening zakaslarim',
-        ],
-    ]);
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'], '01W999WW')
-        && str_contains((string) ($r['reply_markup'] ?? ''), "finish_order_{$todayPending->id}"));
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'], '01D222DD')
-        && ! isset($r['reply_markup']));
-
-    Http::assertNotSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'] ?? '', '01Y111YY'));
-
-    // Qayta bosilganda eski xabarlar (101, 102) o'chirilishi kerak
-    $handler->handleUpdate([
-        'message' => [
-            'chat' => ['id' => 777888999],
-            'text' => '📋 Mening zakaslarim',
-        ],
-    ]);
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'deleteMessage') && (int) $r['message_id'] === 101);
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'deleteMessage') && (int) $r['message_id'] === 102);
-});
-
-test('washer cannot finish order before 10 minutes have elapsed', function () {
-    Http::fake([
-        'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 301]], 200),
-    ]);
-
-    $tz = config('app.timezone');
-    $order = Order::create([
-        'plate_number' => '01T111TT',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'washer_name' => $this->washer->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::NEW,
-    ]);
-    $order->timestamps = false;
-    $order->forceFill(['created_at' => Carbon::now($tz)->subMinutes(5)])->save();
-
-    $handler = app(TelegramBotHandler::class);
-    $handler->handleUpdate([
-        'callback_query' => [
-            'id' => 'cb_too_early',
-            'from' => ['id' => 777888999],
-            'data' => "finish_order_{$order->id}",
-            'message' => [
-                'chat' => ['id' => 777888999],
-                'message_id' => 500,
-            ],
-        ],
-    ]);
-
-    expect($order->fresh()->status)->toBe(OrderStatus::NEW);
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'], "10 daqiqa o'tmasdan yakunlay olmaysiz"));
-});
-
-test('washer can finish order after 10 minutes and old messages are deleted ignoring delete errors', function () {
-    Http::fake(function ($request) {
-        if (str_contains($request->url(), 'deleteMessage')) {
-            return Http::response(['ok' => false, 'description' => 'Bad Request: message to delete not found'], 400);
-        }
-
-        return Http::response(['ok' => true, 'result' => ['message_id' => 401]], 200);
-    });
-
-    $tz = config('app.timezone');
-    $order = Order::create([
-        'plate_number' => '01K777KK',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'washer_name' => $this->washer->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::NEW,
-    ]);
-    $order->timestamps = false;
-    $order->forceFill(['created_at' => Carbon::now($tz)->subMinutes(12)])->save();
-
-    $handler = app(TelegramBotHandler::class);
-    $handler->handleUpdate([
-        'callback_query' => [
-            'id' => 'cb_12345',
-            'from' => ['id' => 777888999],
-            'data' => "finish_order_{$order->id}",
-            'message' => [
-                'chat' => ['id' => 777888999],
-                'message_id' => 555,
-            ],
-        ],
-    ]);
-
-    $order->refresh();
-    expect($order->status)->toBe(OrderStatus::DONE)
-        ->and($order->finished_at)->not->toBeNull();
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'], 'Zakas yakunlandi')
-        && str_contains($r['text'], '01K777KK'));
-
-    // Qayta bosilsa allaqachon yakunlangan alert chiqishi kerak
-    $handler->handleUpdate([
-        'callback_query' => [
-            'id' => 'cb_repeat_done',
-            'from' => ['id' => 777888999],
-            'data' => "finish_order_{$order->id}",
-            'message' => [
-                'chat' => ['id' => 777888999],
-                'message_id' => 555,
-            ],
-        ],
-    ]);
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'answerCallbackQuery')
-        && $r['callback_query_id'] === 'cb_repeat_done'
-        && $r['text'] === 'Bu zakas allaqachon yakunlangan');
-});
-
-test('washer cannot finish another washer order', function () {
-    Http::fake([
-        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
-    ]);
-
-    $otherWasher = User::create([
-        'name' => 'Boshqa Yuvuvchi',
-        'email' => 'other_washer@example.com',
-        'password' => bcrypt('password'),
-        'role' => UserRole::WASHER,
-        'region_id' => $this->region->id,
-        'is_active' => true,
-    ]);
-
-    $order = Order::create([
-        'plate_number' => '01X888XX',
-        'category_id' => $this->category->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $otherWasher->id,
-        'washer_name' => $otherWasher->name,
-        'region_id' => $this->region->id,
-        'price' => $this->category->price,
-        'status' => OrderStatus::IN_PROGRESS,
-    ]);
-
-    $handler = app(TelegramBotHandler::class);
-
-    $handler->handleUpdate([
-        'callback_query' => [
-            'id' => 'cb_unauth_123',
-            'from' => ['id' => 777888999],
-            'data' => "finish_order_{$order->id}",
-            'message' => [
-                'chat' => ['id' => 777888999],
-                'message_id' => 666,
-            ],
-        ],
-    ]);
-
-    expect($order->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
-
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'answerCallbackQuery')
-        && str_contains($r['text'] ?? '', 'biriktirilmagan'));
+    Http::assertNothingSent();
 });
 
 test('admin can view staff and regions lists', function () {
