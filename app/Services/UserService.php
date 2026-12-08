@@ -47,13 +47,22 @@ class UserService
             'name' => trim((string) $data['name']),
             'email' => $email,
             'role' => $role,
-            'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
-            'chat_id' => ! empty($data['chat_id']) ? trim((string) $data['chat_id']) : null,
+            'phone' => $data['phone'] ?? null,
             'region_id' => ! empty($data['region_id']) ? (int) $data['region_id'] : null,
             'is_active' => array_key_exists('is_active', $data)
                 ? filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN)
                 : true,
         ];
+
+        if (array_key_exists('chat_id', $data)) {
+            $payload['chat_id'] = $data['chat_id'];
+        }
+
+        if ($role === UserRole::ADMIN && array_key_exists('telegram_allowed', $data)) {
+            $payload['telegram_allowed'] = filter_var($data['telegram_allowed'], FILTER_VALIDATE_BOOLEAN);
+        } elseif ($role !== UserRole::ADMIN) {
+            $payload['telegram_allowed'] = false;
+        }
 
         if (! empty($data['password'])) {
             $payload['password'] = Hash::make((string) $data['password']);
@@ -76,10 +85,19 @@ class UserService
             'name' => trim((string) $data['name']),
             'email' => $email,
             'role' => $role,
-            'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
-            'chat_id' => ! empty($data['chat_id']) ? trim((string) $data['chat_id']) : null,
+            'phone' => $data['phone'] ?? null,
             'region_id' => ! empty($data['region_id']) ? (int) $data['region_id'] : null,
         ];
+
+        if (array_key_exists('chat_id', $data)) {
+            $payload['chat_id'] = $data['chat_id'];
+        }
+
+        if ($role === UserRole::ADMIN && array_key_exists('telegram_allowed', $data)) {
+            $payload['telegram_allowed'] = filter_var($data['telegram_allowed'], FILTER_VALIDATE_BOOLEAN);
+        } elseif ($role !== UserRole::ADMIN) {
+            $payload['telegram_allowed'] = false;
+        }
 
         if (array_key_exists('is_active', $data)) {
             $payload['is_active'] = filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
@@ -95,6 +113,16 @@ class UserService
     public function delete(int $id): bool
     {
         return $this->userRepository->delete($id);
+    }
+
+    public function setTelegramAccess(int $id, bool $isAllowed): bool
+    {
+        $user = $this->userRepository->findById($id);
+        if (! $user?->isAdmin()) {
+            return false;
+        }
+
+        return $user->forceFill(['telegram_allowed' => $isAllowed])->save();
     }
 
     private function resolveRole(mixed $role): UserRole

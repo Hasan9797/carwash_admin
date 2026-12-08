@@ -121,6 +121,39 @@ if (! function_exists('format_money')) {
     }
 }
 
+if (! function_exists('normalize_phone')) {
+    function normalize_phone(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', (string) $value);
+        if (! is_string($digits) || $digits === '') {
+            return null;
+        }
+
+        if (strlen($digits) === 9) {
+            $digits = '998'.$digits;
+        }
+
+        if (strlen($digits) !== 12 || ! str_starts_with($digits, '998')) {
+            return null;
+        }
+
+        return $digits;
+    }
+}
+
+if (! function_exists('format_phone')) {
+    function format_phone(mixed $value): string
+    {
+        $phone = normalize_phone($value);
+
+        return $phone === null ? '' : '+'.$phone;
+    }
+}
+
 if (! function_exists('format_date')) {
     /**
      * Format a date using Carbon localized format.

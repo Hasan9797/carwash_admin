@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Telegram\TelegramBotHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class TelegramWebhookController extends Controller
 {
@@ -17,12 +18,14 @@ class TelegramWebhookController extends Controller
 
     public function handle(Request $request): JsonResponse
     {
-        $secret = config('telegram.webhook_secret');
-        if (! empty($secret)) {
-            $headerSecret = $request->header('X-Telegram-Bot-Api-Secret-Token');
-            if ($headerSecret !== $secret) {
-                return response()->json(['error' => 'Unauthorized'], 403);
-            }
+        $secret = (string) config('telegram.webhook_secret', '');
+        $headerSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
+        if ($secret === '' || $headerSecret === '' || ! hash_equals($secret, $headerSecret)) {
+            Log::warning('Telegram webhook request rejected because its secret token is missing or invalid.', [
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $payload = $request->all();

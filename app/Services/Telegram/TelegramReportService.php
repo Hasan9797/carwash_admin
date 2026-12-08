@@ -6,11 +6,14 @@ namespace App\Services\Telegram;
 
 use App\Enums\OrderStatus;
 use App\Models\Region;
+use App\Services\ReportService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class TelegramReportService
 {
+    public function __construct(protected ReportService $reportService) {}
+
     /**
      * Filial va kategoriya kesimida Telegram hisobot bloklarini tuzadi.
      *
@@ -58,15 +61,17 @@ class TelegramReportService
                 $regionName = e($region?->getTranslation('name', 'uz') ?: 'Filial');
 
                 return [
-                    "📊 <b>Hisobot: {$regionName}</b>\n"
-                    ."📅 {$dateRange}\n\n"
+                    "📊 <b>KUNLIK HISOBOT — {$regionName}</b>\n"
+                    ."📅 <i>{$dateRange}</i>\n"
+                    ."━━━━━━━━━━━━━━━━━━━━\n\n"
                     ."ℹ️ Tanlangan davr uchun ma'lumot topilmadi.",
                 ];
             }
 
             return [
-                "📊 <b>Hisobot: Barcha filiallar</b>\n"
-                ."📅 {$dateRange}\n\n"
+                "📊 <b>KUNLIK HISOBOT — Barcha filiallar</b>\n"
+                ."📅 <i>{$dateRange}</i>\n"
+                ."━━━━━━━━━━━━━━━━━━━━\n\n"
                 ."ℹ️ Tanlangan davr uchun ma'lumot topilmadi.",
             ];
         }
@@ -79,8 +84,9 @@ class TelegramReportService
             $regionAmount = (float) $regionRows->sum('done_amount');
 
             $lines = [
-                "📊 <b>Hisobot: {$regionName}</b>",
-                "📅 {$dateRange}",
+                "📊 <b>KUNLIK HISOBOT — {$regionName}</b>",
+                "📅 <i>{$dateRange}</i>",
+                '━━━━━━━━━━━━━━━━━━━━',
                 '',
             ];
 
@@ -91,12 +97,20 @@ class TelegramReportService
                 $pending = (int) $row->pending_count;
                 $cancelled = (int) $row->cancelled_count;
 
-                $lines[] = "🧼 <b>{$categoryName}: {$total}</b>";
-                $lines[] = "   ✅ {$done} | ⏳ {$pending} | ❌ {$cancelled}";
+                $lines[] = "🚗 <b>{$categoryName}</b> — <b>{$total} ta</b>";
+                $lines[] = "└ ✅ {$done}  •  ⏳ {$pending}  •  ❌ {$cancelled}";
+                $lines[] = '';
             }
 
-            $formattedAmount = number_format($regionAmount, 0, '.', ' ');
-            $lines[] = "💰 <b>Jami summa: {$formattedAmount} so'm</b>";
+            $lines[] = '━━━━━━━━━━━━━━━━━━━━';
+            $revenueSplit = $this->reportService->calculateRevenueSplit($regionAmount);
+            $formattedAmount = format_money($regionAmount, false);
+            $formattedWashersShare = format_money($revenueSplit['washers_share'], false);
+            $formattedOwnerProfit = format_money($revenueSplit['owner_profit'], false);
+            $washerSharePercent = $revenueSplit['washer_share_percent'];
+            $lines[] = "💰 <b>Jami tushum:</b> <code>{$formattedAmount} so'm</code>";
+            $lines[] = "👷 <b>Hodimlar ulushi ({$washerSharePercent}%):</b> <code>{$formattedWashersShare} so'm</code>";
+            $lines[] = "📈 <b>Qolgan foyda:</b> <code>{$formattedOwnerProfit} so'm</code>";
 
             $blocks[] = implode("\n", $lines);
         }

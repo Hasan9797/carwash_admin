@@ -197,7 +197,19 @@ test('database seeder does not duplicate regions or categories when run twice', 
     $this->seed(DatabaseSeeder::class);
 
     expect(Region::count())->toBe(3)
-        ->and(Category::count())->toBe(4);
+        ->and(Category::count())->toBe(4)
+        ->and(User::query()->where('email', 'admin@example.com')->firstOrFail()->telegram_allowed)->toBeTrue();
+});
+
+test('database seeder enables Telegram access for an existing seeded admin', function () {
+    $admin = User::factory()->admin()->create([
+        'email' => 'admin@example.com',
+        'telegram_allowed' => false,
+    ]);
+
+    $this->seed(DatabaseSeeder::class);
+
+    expect($admin->fresh()->telegram_allowed)->toBeTrue();
 });
 
 test('report category displays revenue split card matching filtered revenue while keeping average check in table', function () {
@@ -235,7 +247,7 @@ test('report category displays revenue split card matching filtered revenue whil
         ->assertSee('Qolgan foyda')
         ->assertSee('850 000 so&#039;m', false)
         ->assertSee('425 000 so&#039;m', false)
-        ->assertSee("O&#039;rtacha chek", false); // jadval ustunida qoladi
+        ->assertSee('O&#039;rtacha chek', false); // jadval ustunida qoladi
 
     // Filial 1 filtri: 650 000 -> 325 000 / 325 000
     $this->actingAs($admin)->get('/reports/category?region_id='.$region1->id)

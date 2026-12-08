@@ -68,6 +68,8 @@ Route::middleware(['auth', 'role:admin,operator'])->group(function () {
 
     // Faqat Administrator uchun ruxsat etilgan CRUD'lar
     Route::middleware('role:admin')->group(function () {
+        Route::patch('/users/{user}/telegram-access', [UserController::class, 'toggleTelegramAccess'])
+            ->name('users.telegram-access');
         Route::resource('categories', CategoryController::class);
         Route::resource('regions', RegionController::class);
     });

@@ -54,7 +54,7 @@
                             </a>
                             <button 
                                 type="button" 
-                                @click="$dispatch('open-delete-modal', { action: '{{ route('categories.destroy', $cat->id) }}', title: '{{ __('categories.delete_title') }}', message: '{{ __('categories.delete_confirm', ['name' => addslashes($cat->name)]) }}' })"
+                                @click="$dispatch('open-delete-modal', { action: @js(route('categories.destroy', $cat->id)), title: @js(__('categories.delete_title')), message: @js(__('categories.delete_confirm', ['name' => $cat->name])) })"
                                 class="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger-soft transition-colors" 
                                 title="{{ __('common.delete') }}"
                             >

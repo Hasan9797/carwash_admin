@@ -19,7 +19,7 @@ return new class extends Migration
             $table->foreignId('operator_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('washer_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('washer_name')->nullable();
-            $table->string('washer_phone', 30)->nullable();
+            $table->unsignedBigInteger('washer_phone')->nullable();
             $table->foreignId('region_id')->constrained('regions')->restrictOnDelete();
             $table->decimal('price', 12, 2);
             $table->unsignedTinyInteger('status')->default(OrderStatus::NEW->value);

@@ -24,8 +24,14 @@
     </div>
 
     <!-- Filtr va Eksport paneli -->
-    <x-card>
-        <form method="GET" action="{{ route('reports.region') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+    <x-card class="overflow-visible">
+        @php
+            $regionFilterOptions = collect($regions)
+                ->map(fn ($region) => ['value' => (string) $region->id, 'label' => $region->name])
+                ->prepend(['value' => '', 'label' => __('common.all_branches')])
+                ->all();
+        @endphp
+        <form method="GET" action="{{ route('reports.region') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
             <div>
                 <x-date-range-picker
                     label="{{ __('common.date') }}"
@@ -37,14 +43,12 @@
                 />
             </div>
             <div>
-                <x-select label="{{ __('reports.branch_select') }}" name="region_id">
-                    <option value="">{{ __('common.all_branches') }}</option>
-                    @foreach($regions as $r)
-                        <option value="{{ $r->id }}" {{ (string) $filter->regionId === (string) $r->id ? 'selected' : '' }}>
-                            {{ $r->name }}
-                        </option>
-                    @endforeach
-                </x-select>
+                <x-filter-select
+                    name="region_id"
+                    label="{{ __('reports.branch_select') }}"
+                    :options="$regionFilterOptions"
+                    :selected="$filter->regionId"
+                />
             </div>
             <div class="flex items-center gap-2">
                 <x-button type="submit" variant="secondary" class="w-full">{{ __('common.filter') }}</x-button>

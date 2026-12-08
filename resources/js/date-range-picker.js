@@ -102,6 +102,7 @@ function initPickerWrapper(wrapper) {
         locale: uzLocale,
         allowInput: false,
         clickOpens: true,
+        appendTo: document.body,
         defaultDate: defaultDates.length > 0 ? defaultDates : null,
         onReady(selectedDates, _dateStr, instance) {
             if (selectedDates.length > 0) {

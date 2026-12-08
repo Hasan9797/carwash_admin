@@ -54,7 +54,7 @@
                             </a>
                             <button 
                                 type="button" 
-                                @click="$dispatch('open-delete-modal', { action: '{{ route('regions.destroy', $reg->id) }}', title: '{{ __('regions.delete_title') }}', message: '{{ __('regions.delete_confirm', ['name' => addslashes($reg->name)]) }}' })"
+                                @click="$dispatch('open-delete-modal', { action: @js(route('regions.destroy', $reg->id)), title: @js(__('regions.delete_title')), message: @js(__('regions.delete_confirm', ['name' => $reg->name])) })"
                                 class="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger-soft transition-colors" 
                                 title="{{ __('common.delete') }}"
                             >

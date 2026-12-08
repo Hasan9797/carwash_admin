@@ -7,10 +7,16 @@ namespace App\Services\Telegram;
 use App\Models\Region;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class TelegramBotHandler
 {
+    private const ACTIVE_BOT_MESSAGES_CACHE_PREFIX = 'telegram:active-bot-messages:';
+
+    private const MAIN_MENU_MESSAGE_CACHE_PREFIX = 'telegram:main-menu-message:';
+
     public function __construct(
         protected TelegramService $telegram,
         protected TelegramReportService $reportService,
@@ -21,13 +27,51 @@ class TelegramBotHandler
     {
         try {
             if (isset($update['callback_query'])) {
-                $this->handleCallbackQuery($update['callback_query']);
+                $callbackQuery = $update['callback_query'];
+                if (! is_array($callbackQuery)) {
+                    Log::warning('Invalid Telegram callback query payload.');
+
+                    return;
+                }
+
+                $callbackMessage = is_array($callbackQuery['message'] ?? null) ? $callbackQuery['message'] : [];
+                $callbackChat = is_array($callbackMessage['chat'] ?? null) ? $callbackMessage['chat'] : [];
+                $callbackFrom = is_array($callbackQuery['from'] ?? null) ? $callbackQuery['from'] : [];
+                $fromId = $this->telegramId($callbackFrom['id'] ?? null);
+                $messageChatId = $this->telegramId($callbackChat['id'] ?? null);
+
+                if (
+                    $fromId === null
+                    || $messageChatId === null
+                    || (string) $fromId !== (string) $messageChatId
+                    || ! User::isTelegramAllowedAdminChat($fromId)
+                ) {
+                    $this->denyCallback($callbackQuery, 'Telegram chat is not an allowed private admin chat.');
+
+                    return;
+                }
+
+                $this->handleCallbackQuery($callbackQuery);
 
                 return;
             }
 
             if (isset($update['message'])) {
-                $this->handleMessage($update['message']);
+                $message = $update['message'];
+                if (! is_array($message)) {
+                    Log::warning('Invalid Telegram message payload.');
+
+                    return;
+                }
+
+                $messageChat = is_array($message['chat'] ?? null) ? $message['chat'] : [];
+                $chatId = $this->telegramId($messageChat['id'] ?? null);
+
+                if ($chatId !== null && User::isTelegramAllowedAdminChat($chatId)) {
+                    $this->handleMessage($message);
+                } else {
+                    $this->handleUnregisteredMessage($message);
+                }
 
                 return;
             }
@@ -49,33 +93,25 @@ class TelegramBotHandler
         $text = trim((string) ($message['text'] ?? ''));
         $user = User::query()->where('chat_id', (string) $chatId)->first();
 
-        if (! $user || ! $user->is_active) {
+        if (! $user || ! $user->is_active || ! $user->isAdmin() || ! $user->telegram_allowed) {
             $this->telegram->sendMessage(
                 $chatId,
-                "Sizga ruxsat berilmagan, admin bilan bog'laning",
+                'Sizga ruxsat berilmagan',
                 ['remove_keyboard' => true]
             );
 
             return;
         }
 
-        if (! $user->isAdmin()) {
-            $this->telegram->sendMessage(
-                $chatId,
-                'Bu bot faqat adminlar uchun',
-                ['remove_keyboard' => true]
-            );
-
-            return;
-        }
-
+        $messageId = is_int($message['message_id'] ?? null) ? $message['message_id'] : null;
         if ($text === '/start') {
+            $this->prepareFreshAdminFlow($chatId, $messageId);
             $this->sendStartGreeting($user, $chatId);
 
             return;
         }
 
-        $this->handleAdminCommand($chatId, $text);
+        $this->handleAdminCommand($chatId, $text, $messageId);
     }
 
     protected function handleCallbackQuery(array $callbackQuery): void
@@ -87,27 +123,164 @@ class TelegramBotHandler
         $chatId = $message['chat']['id'] ?? $fromId;
         $messageId = isset($message['message_id']) ? (int) $message['message_id'] : null;
 
-        $lookupChatId = $fromId ?? $chatId;
-        $user = $lookupChatId ? User::query()->where('chat_id', (string) $lookupChatId)->first() : null;
-
-        if (! $user || ! $user->is_active) {
-            $this->telegram->answerCallbackQuery($callbackId, "Sizga ruxsat berilmagan, admin bilan bog'laning", true);
-
-            return;
-        }
-
-        if (! $user->isAdmin()) {
-            $this->telegram->answerCallbackQuery($callbackId, 'Bu bot faqat adminlar uchun', true);
-
-            return;
-        }
-
         if (str_starts_with($data, 'rep:')) {
             $this->handleAdminReportCallback($chatId, $messageId, $callbackId, $data);
+
+            return;
+        }
+
+        $this->telegram->answerCallbackQuery($callbackId);
+    }
+
+    protected function handleUnregisteredMessage(array $message): void
+    {
+        $messageChat = is_array($message['chat'] ?? null) ? $message['chat'] : [];
+        $messageFrom = is_array($message['from'] ?? null) ? $message['from'] : [];
+        $chatId = $this->telegramId($messageChat['id'] ?? null);
+        $fromId = $this->telegramId($messageFrom['id'] ?? null);
+        if ($chatId === null || $fromId === null) {
+            $this->logUnauthorizedAttempt($chatId, $fromId, 'missing chat or sender id');
+
+            return;
+        }
+
+        if (! $this->isPrivateChat($chatId, $fromId)) {
+            $this->denyMessage($chatId, $fromId, 'phone linking must happen in a private chat');
+
+            return;
+        }
+
+        $text = is_string($message['text'] ?? null) ? trim($message['text']) : '';
+        if ($text === '/start' && ! isset($message['contact'])) {
+            $this->telegram->sendMessage($chatId, 'Telefon raqamingizni yuboring', [
+                'keyboard' => [[
+                    ['text' => '📱 Kontaktni yuborish', 'request_contact' => true],
+                ]],
+                'resize_keyboard' => true,
+                'one_time_keyboard' => true,
+            ]);
+
+            return;
+        }
+
+        $contact = $message['contact'] ?? null;
+        if (is_array($contact)) {
+            $contactUserId = $this->telegramId($contact['user_id'] ?? null);
+            if ($contactUserId === null || (string) $contactUserId !== (string) $fromId) {
+                $this->denyMessage($chatId, $fromId, 'contact does not belong to sender');
+
+                return;
+            }
+
+            $phoneInput = $contact['phone_number'] ?? null;
+        } else {
+            $phoneInput = $text;
+        }
+
+        $phone = normalize_phone($phoneInput);
+        if ($phone === null) {
+            $this->denyMessage($chatId, $fromId, 'invalid phone number');
+
+            return;
+        }
+
+        $matches = User::query()->where('phone', $phone)->get();
+        if ($matches->count() !== 1) {
+            $this->denyMessage($chatId, $fromId, 'phone did not identify one user');
+
+            return;
+        }
+
+        $admin = $matches->first();
+        if (! $admin->isAdmin() || ! $admin->is_active || ! $admin->telegram_allowed) {
+            $this->denyMessage($chatId, $fromId, 'phone belongs to a user without Telegram access');
+
+            return;
+        }
+
+        if ($admin->chat_id !== null && (string) $admin->chat_id !== (string) $chatId) {
+            $this->denyMessage($chatId, $fromId, 'admin is already linked to another Telegram chat');
+
+            return;
+        }
+
+        $existingBinding = User::query()->where('chat_id', (string) $chatId)->first();
+        if ($existingBinding !== null && $existingBinding->id !== $admin->id) {
+            $this->denyMessage($chatId, $fromId, 'Telegram chat is already linked to another user');
+
+            return;
+        }
+
+        try {
+            $saved = $admin->forceFill(['chat_id' => (string) $chatId])->save();
+        } catch (QueryException) {
+            $this->denyMessage($chatId, $fromId, 'Telegram chat binding conflicts with another account');
+
+            return;
+        }
+
+        if (! $saved) {
+            $this->denyMessage($chatId, $fromId, 'Telegram chat binding could not be saved');
+
+            return;
+        }
+
+        $this->sendStartGreeting($admin, $chatId, true);
+    }
+
+    protected function denyMessage(string|int $chatId, string|int $fromId, string $reason): void
+    {
+        $this->logUnauthorizedAttempt($chatId, $fromId, $reason);
+        $this->telegram->sendMessage($chatId, 'Sizga ruxsat berilmagan', ['remove_keyboard' => true]);
+    }
+
+    protected function denyCallback(array $callbackQuery, string $reason): void
+    {
+        $callbackMessage = is_array($callbackQuery['message'] ?? null) ? $callbackQuery['message'] : [];
+        $callbackChat = is_array($callbackMessage['chat'] ?? null) ? $callbackMessage['chat'] : [];
+        $callbackFrom = is_array($callbackQuery['from'] ?? null) ? $callbackQuery['from'] : [];
+        $callbackId = is_string($callbackQuery['id'] ?? null) ? $callbackQuery['id'] : '';
+        $chatId = $this->telegramId($callbackChat['id'] ?? null);
+        $fromId = $this->telegramId($callbackFrom['id'] ?? null);
+
+        $this->logUnauthorizedAttempt($chatId, $fromId, $reason);
+        if ($callbackId !== '') {
+            $this->telegram->answerCallbackQuery($callbackId, 'Sizga ruxsat berilmagan', true);
+        }
+
+        if ($chatId !== null) {
+            $this->telegram->sendMessage($chatId, 'Sizga ruxsat berilmagan', ['remove_keyboard' => true]);
         }
     }
 
-    protected function sendStartGreeting(User $user, string|int $chatId): void
+    protected function logUnauthorizedAttempt(string|int|null $chatId, string|int|null $fromId, string $reason): void
+    {
+        Log::warning('Unauthorized Telegram bot authentication attempt.', [
+            'chat_id' => $chatId,
+            'telegram_user_id' => $fromId,
+            'reason' => $reason,
+        ]);
+    }
+
+    protected function isPrivateChat(string|int $chatId, string|int $fromId): bool
+    {
+        return (string) $chatId === (string) $fromId;
+    }
+
+    protected function telegramId(mixed $value): string|int|null
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && trim($value) !== '') {
+            return trim($value);
+        }
+
+        return null;
+    }
+
+    protected function sendStartGreeting(User $user, string|int $chatId, bool $justConnected = false): void
     {
         $name = e($user->name);
 
@@ -117,29 +290,50 @@ class TelegramBotHandler
                 [['text' => '📊 Hisobotlar']],
             ],
             'resize_keyboard' => true,
+            'is_persistent' => true,
         ];
 
-        $text = "Assalomu alaykum, <b>{$name}</b>!\n"
-            ."Kerakli bo'limni tanlang:";
+        $text = $justConnected
+            ? "CAR WASH hisobot botiga ulandingiz!\nKerakli bo'limni tanlang:"
+            : "Assalomu alaykum, <b>{$name}</b>!\nKerakli bo'limni tanlang:";
 
-        $this->telegram->sendMessage($chatId, $text, $keyboard);
+        $cacheKey = $this->mainMenuMessageCacheKey($chatId);
+        $previousMessageId = Cache::get($cacheKey);
+        Cache::forget($cacheKey);
+
+        if (is_int($previousMessageId)) {
+            $this->telegram->deleteMessage($chatId, $previousMessageId);
+        }
+
+        $response = $this->telegram->sendMessage($chatId, $text, $keyboard);
+        $messageId = is_array($response) ? ($response['result']['message_id'] ?? null) : null;
+
+        if (is_int($messageId)) {
+            Cache::put($cacheKey, $messageId, now()->addDay());
+        }
     }
 
-    protected function handleAdminCommand(string|int $chatId, string $text): void
-    {
+    protected function handleAdminCommand(
+        string|int $chatId,
+        string $text,
+        ?int $incomingMessageId = null
+    ): void {
         if (in_array($text, ['👥 Hodimlar', 'Hodimlar'], true)) {
-            $this->sendAdminUsersList($chatId);
+            $replaceMessageId = $this->prepareAdminListTransition($chatId, $incomingMessageId);
+            $this->sendAdminUsersList($chatId, $replaceMessageId);
 
             return;
         }
 
         if (in_array($text, ['🏢 Filiallar', 'Filiallar'], true)) {
-            $this->sendAdminRegionsList($chatId);
+            $replaceMessageId = $this->prepareAdminListTransition($chatId, $incomingMessageId);
+            $this->sendAdminRegionsList($chatId, $replaceMessageId);
 
             return;
         }
 
         if (in_array($text, ['📊 Hisobotlar', 'Hisobotlar'], true)) {
+            $this->prepareFreshAdminFlow($chatId, $incomingMessageId);
             $this->sendAdminReportScopeMenu($chatId);
 
             return;
@@ -151,7 +345,7 @@ class TelegramBotHandler
         );
     }
 
-    protected function sendAdminUsersList(string|int $chatId): void
+    protected function sendAdminUsersList(string|int $chatId, ?int $replaceMessageId = null): void
     {
         $users = User::query()
             ->with('region')
@@ -160,7 +354,7 @@ class TelegramBotHandler
             ->get();
 
         if ($users->isEmpty()) {
-            $this->telegram->sendMessage($chatId, '👥 Hodimlar topilmadi.');
+            $this->replaceMessage($chatId, null, '👥 Hodimlar topilmadi.');
 
             return;
         }
@@ -176,17 +370,17 @@ class TelegramBotHandler
             $lines[] = "{$statusIcon} <b>{$name}</b> — {$role} | {$region}";
         }
 
-        $this->telegram->sendBlocks($chatId, $lines, "\n");
+        $this->replaceActiveBlocks($chatId, $replaceMessageId, $lines, "\n");
     }
 
-    protected function sendAdminRegionsList(string|int $chatId): void
+    protected function sendAdminRegionsList(string|int $chatId, ?int $replaceMessageId = null): void
     {
         $regions = Region::query()
             ->orderBy('id')
             ->get();
 
         if ($regions->isEmpty()) {
-            $this->telegram->sendMessage($chatId, '🏢 Filiallar topilmadi.');
+            $this->replaceMessage($chatId, null, '🏢 Filiallar topilmadi.');
 
             return;
         }
@@ -199,10 +393,10 @@ class TelegramBotHandler
             $lines[] = "{$statusIcon} <b>{$name}</b>";
         }
 
-        $this->telegram->sendBlocks($chatId, $lines, "\n");
+        $this->replaceActiveBlocks($chatId, $replaceMessageId, $lines, "\n");
     }
 
-    protected function sendAdminReportScopeMenu(string|int $chatId, ?int $editMessageId = null): void
+    protected function sendAdminReportScopeMenu(string|int $chatId, ?int $replaceMessageId = null): void
     {
         $text = "📊 <b>Hisobotlar</b>\nYo'nalishni tanlang:";
         $markup = [
@@ -214,7 +408,7 @@ class TelegramBotHandler
             ],
         ];
 
-        $this->sendOrEdit($chatId, $editMessageId, $text, $markup);
+        $this->replaceMessage($chatId, $replaceMessageId, $text, $markup);
     }
 
     protected function handleAdminReportCallback(
@@ -277,7 +471,7 @@ class TelegramBotHandler
             ];
 
             $this->telegram->answerCallbackQuery($callbackId);
-            $this->sendOrEdit($chatId, $messageId, '🏢 <b>Filialni tanlang:</b>', ['inline_keyboard' => $rows]);
+            $this->replaceMessage($chatId, $messageId, '🏢 <b>Filialni tanlang:</b>', ['inline_keyboard' => $rows]);
 
             return;
         }
@@ -307,6 +501,7 @@ class TelegramBotHandler
             $regionId = (int) $regionIdRaw;
             $timezone = (string) config('app.timezone', 'Asia/Tashkent');
             $today = Carbon::today($timezone);
+            $this->telegram->answerCallbackQuery($callbackId);
 
             $from = match ($period) {
                 'weekly' => $today->copy()->subDays(6)->startOfDay(),
@@ -318,8 +513,7 @@ class TelegramBotHandler
             $targetRegionId = $scope === 'reg' ? $regionId : null;
             $blocks = $this->reportService->buildReportBlocks($from, $to, $targetRegionId);
 
-            $this->telegram->answerCallbackQuery($callbackId);
-            $this->telegram->sendBlocks($chatId, $blocks);
+            $this->replaceWithBlocks($chatId, $messageId, $blocks);
 
             return;
         }
@@ -400,9 +594,6 @@ class TelegramBotHandler
             }
 
             $this->telegram->answerCallbackQuery($callbackId);
-            if ($messageId !== null) {
-                $this->telegram->deleteMessage($chatId, $messageId);
-            }
 
             $targetRegionId = $scope === 'reg' ? $regionId : null;
             $blocks = $this->reportService->buildReportBlocks(
@@ -411,13 +602,17 @@ class TelegramBotHandler
                 $targetRegionId
             );
 
-            $this->telegram->sendBlocks($chatId, $blocks);
+            $this->replaceWithBlocks($chatId, $messageId, $blocks);
+
+            return;
         }
+
+        $this->telegram->answerCallbackQuery($callbackId);
     }
 
     protected function sendPeriodMenu(
         string|int $chatId,
-        ?int $editMessageId,
+        ?int $replaceMessageId,
         string $scope,
         int $regionId,
         string $title
@@ -442,12 +637,12 @@ class TelegramBotHandler
             ],
         ];
 
-        $this->sendOrEdit($chatId, $editMessageId, "{$title}\nDavrni tanlang:", $markup);
+        $this->replaceMessage($chatId, $replaceMessageId, "{$title}\nDavrni tanlang:", $markup);
     }
 
     protected function renderCalendar(
         string|int $chatId,
-        ?int $messageId,
+        ?int $replaceMessageId,
         string $callbackId,
         string $scope,
         int $regionId,
@@ -469,24 +664,189 @@ class TelegramBotHandler
             $regionName = Region::query()->find($regionId)?->getTranslation('name', 'uz');
         }
 
-        $calendar = $this->calendarService->buildCalendar($scope, $regionId, $year, $month, $startYmd, $regionName);
         $this->telegram->answerCallbackQuery($callbackId);
-        $this->sendOrEdit($chatId, $messageId, $calendar['text'], $calendar['reply_markup']);
+        $calendar = $this->calendarService->buildCalendar($scope, $regionId, $year, $month, $startYmd, $regionName);
+        $this->replaceMessage($chatId, $replaceMessageId, $calendar['text'], $calendar['reply_markup']);
     }
 
-    protected function sendOrEdit(
+    protected function replaceMessage(
         string|int $chatId,
-        ?int $editMessageId,
+        ?int $replaceMessageId,
         string $text,
         array $replyMarkup = []
     ): void {
-        if ($editMessageId !== null) {
-            $edited = $this->telegram->editMessageText($chatId, $editMessageId, $text, $replyMarkup);
+        if ($replaceMessageId !== null) {
+            $edited = $this->telegram->editMessageText($chatId, $replaceMessageId, $text, $replyMarkup);
             if ($edited !== false) {
+                $this->rememberActiveBotMessages($chatId, [$replaceMessageId]);
+
                 return;
+            }
+
+            $this->telegram->deleteMessage($chatId, $replaceMessageId);
+        }
+
+        $response = $this->telegram->sendMessage($chatId, $text, $replyMarkup);
+        $messageId = is_array($response) ? ($response['result']['message_id'] ?? null) : null;
+        $this->rememberActiveBotMessages(
+            $chatId,
+            is_int($messageId) ? [$messageId] : []
+        );
+    }
+
+    protected function replaceWithBlocks(string|int $chatId, ?int $replaceMessageId, array $blocks): void
+    {
+        if ($replaceMessageId !== null) {
+            $edited = $this->telegram->editMessageText(
+                $chatId,
+                $replaceMessageId,
+                implode("\n\n", $blocks),
+                ['inline_keyboard' => []],
+                'HTML'
+            );
+            if ($edited !== false) {
+                $this->rememberActiveBotMessages($chatId, [$replaceMessageId]);
+
+                return;
+            }
+
+            $this->telegram->deleteMessage($chatId, $replaceMessageId);
+        }
+
+        $messageIds = $this->telegram->sendBlocks($chatId, $blocks, parseMode: 'HTML');
+        $this->rememberActiveBotMessages($chatId, $messageIds);
+    }
+
+    protected function replaceActiveBlocks(
+        string|int $chatId,
+        ?int $replaceMessageId,
+        array $blocks,
+        string $separator = "\n\n"
+    ): void {
+        $chunks = $this->telegram->splitBlocksByLimit($blocks, $separator, 4096);
+        $messageIds = [];
+        $firstChunkIndex = 0;
+
+        if ($replaceMessageId !== null && isset($chunks[0])) {
+            $edited = $this->telegram->editMessageText(
+                $chatId,
+                $replaceMessageId,
+                $chunks[0],
+                ['inline_keyboard' => []],
+                'HTML'
+            );
+
+            if ($edited !== false) {
+                $messageIds[] = $replaceMessageId;
+                $firstChunkIndex = 1;
+            } else {
+                $this->telegram->deleteMessage($chatId, $replaceMessageId);
+            }
+        } elseif ($replaceMessageId !== null) {
+            $this->telegram->deleteMessage($chatId, $replaceMessageId);
+        }
+
+        for ($index = $firstChunkIndex; $index < count($chunks); $index++) {
+            $response = $this->telegram->sendMessage($chatId, $chunks[$index], parseMode: 'HTML');
+            $messageId = is_array($response) ? ($response['result']['message_id'] ?? null) : null;
+
+            if (is_int($messageId)) {
+                $messageIds[] = $messageId;
             }
         }
 
-        $this->telegram->sendMessage($chatId, $text, $replyMarkup);
+        $this->rememberActiveBotMessages($chatId, $messageIds);
+    }
+
+    protected function prepareAdminListTransition(string|int $chatId, ?int $incomingMessageId): ?int
+    {
+        if ($incomingMessageId !== null) {
+            $this->telegram->deleteMessage($chatId, $incomingMessageId);
+        }
+
+        $cacheKey = $this->activeBotMessagesCacheKey($chatId);
+        $activeMessageIds = Cache::get($cacheKey, []);
+        Cache::forget($cacheKey);
+
+        if (! is_array($activeMessageIds)) {
+            return null;
+        }
+
+        $activeMessageIds = array_values(array_filter(
+            $activeMessageIds,
+            fn (mixed $messageId): bool => is_int($messageId) && $messageId > 0
+        ));
+        $replaceMessageId = array_shift($activeMessageIds);
+
+        foreach ($activeMessageIds as $messageId) {
+            $this->telegram->deleteMessage($chatId, $messageId);
+        }
+
+        return is_int($replaceMessageId) ? $replaceMessageId : null;
+    }
+
+    protected function prepareFreshAdminFlow(string|int $chatId, ?int $incomingMessageId): void
+    {
+        if ($incomingMessageId !== null) {
+            $this->telegram->deleteMessage($chatId, $incomingMessageId);
+        }
+
+        $this->deleteActiveBotMessages($chatId);
+    }
+
+    /**
+     * @param  array<int, string>  $blocks
+     */
+    protected function sendActiveBlocks(string|int $chatId, array $blocks, string $separator = "\n\n"): void
+    {
+        $messageIds = $this->telegram->sendBlocks($chatId, $blocks, $separator);
+        $this->rememberActiveBotMessages($chatId, $messageIds);
+    }
+
+    protected function deleteActiveBotMessages(string|int $chatId): void
+    {
+        $cacheKey = $this->activeBotMessagesCacheKey($chatId);
+        $messageIds = Cache::get($cacheKey, []);
+        Cache::forget($cacheKey);
+
+        if (! is_array($messageIds)) {
+            return;
+        }
+
+        foreach ($messageIds as $messageId) {
+            if (is_int($messageId)) {
+                $this->telegram->deleteMessage($chatId, $messageId);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, int>  $messageIds
+     */
+    protected function rememberActiveBotMessages(string|int $chatId, array $messageIds): void
+    {
+        $cacheKey = $this->activeBotMessagesCacheKey($chatId);
+        $messageIds = array_values(array_unique(array_filter(
+            $messageIds,
+            fn (int $messageId): bool => $messageId > 0
+        )));
+
+        if ($messageIds === []) {
+            Cache::forget($cacheKey);
+
+            return;
+        }
+
+        Cache::put($cacheKey, $messageIds, now()->addDay());
+    }
+
+    protected function activeBotMessagesCacheKey(string|int $chatId): string
+    {
+        return self::ACTIVE_BOT_MESSAGES_CACHE_PREFIX.$chatId;
+    }
+
+    protected function mainMenuMessageCacheKey(string|int $chatId): string
+    {
+        return self::MAIN_MENU_MESSAGE_CACHE_PREFIX.$chatId;
     }
 }

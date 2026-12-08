@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,6 +21,8 @@ class User extends Authenticatable
 
     public const string CACHE_KEY_ACTIVE_WASHERS = 'users_active_washers_v2';
 
+    public const string CACHE_KEY_TELEGRAM_ALLOWED_ADMINS = 'users_telegram_allowed_admins_v1';
+
     protected $fillable = [
         'name',
         'email',
@@ -29,6 +32,7 @@ class User extends Authenticatable
         'chat_id',
         'region_id',
         'is_active',
+        'telegram_allowed',
         'locale',
         'theme',
     ];
@@ -45,13 +49,23 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
+            'telegram_allowed' => 'boolean',
         ];
+    }
+
+    protected function phone(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): ?string => $value === null ? null : normalize_phone($value),
+            set: fn (mixed $value): ?string => normalize_phone($value),
+        );
     }
 
     protected static function booted(): void
     {
         $clearCache = static function (): void {
             self::clearWashersCache();
+            self::clearTelegramAllowedAdminsCache();
         };
 
         // Before hooks
@@ -68,6 +82,45 @@ class User extends Authenticatable
     public static function clearWashersCache(): void
     {
         Cache::forget(self::CACHE_KEY_ACTIVE_WASHERS);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function getTelegramAllowedAdminChatIds(): array
+    {
+        $cached = Cache::get(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
+
+        if (is_array($cached) && $cached !== []) {
+            return $cached;
+        }
+
+        $chatIds = self::query()
+            ->where('role', UserRole::ADMIN->value)
+            ->where('is_active', true)
+            ->where('telegram_allowed', true)
+            ->whereNotNull('chat_id')
+            ->where('chat_id', '!=', '')
+            ->orderBy('id')
+            ->pluck('chat_id')
+            ->map(fn (string|int $chatId): string => (string) $chatId)
+            ->all();
+
+        if ($chatIds !== []) {
+            Cache::put(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS, $chatIds, now()->addDay());
+        }
+
+        return $chatIds;
+    }
+
+    public static function isTelegramAllowedAdminChat(string|int $chatId): bool
+    {
+        return in_array((string) $chatId, self::getTelegramAllowedAdminChatIds(), true);
+    }
+
+    public static function clearTelegramAllowedAdminsCache(): void
+    {
+        Cache::forget(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
     }
 
     public function region(): BelongsTo

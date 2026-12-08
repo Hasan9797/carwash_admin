@@ -156,6 +156,18 @@ class UserController extends Controller
         }
     }
 
+    public function toggleTelegramAccess(User $user): RedirectResponse
+    {
+        abort_unless($user->isAdmin(), 404);
+
+        $allowed = ! $user->telegram_allowed;
+        if (! $this->userService->setTelegramAccess($user->id, $allowed)) {
+            return back()->with('error', __('common.user_cannot_update'));
+        }
+
+        return back()->with('success', __('users.telegram_access_updated'));
+    }
+
     protected function authorizeTargetUserAccess(User $targetUser): void
     {
         $actor = $this->currentActor();

@@ -22,31 +22,27 @@
     </div>
 
     <!-- Filtr -->
-    <x-card>
+    <x-card class="overflow-visible">
         <form method="GET" action="{{ route('users.index') }}" class="grid grid-cols-1 {{ auth()->user()->isAdmin() ? 'sm:grid-cols-4' : 'sm:grid-cols-2' }} gap-3">
             <div>
                 <x-input name="search" placeholder="{{ __('users.search_placeholder') }}" value="{{ request('search') }}" />
             </div>
             @if(auth()->user()->isAdmin())
+                @php
+                    $roleFilterOptions = collect($roles)
+                        ->map(fn ($role) => ['value' => (string) $role->value, 'label' => $role->label()])
+                        ->prepend(['value' => '', 'label' => __('common.all_roles')])
+                        ->all();
+                    $regionFilterOptions = collect($regions)
+                        ->map(fn ($region) => ['value' => (string) $region->id, 'label' => $region->name])
+                        ->prepend(['value' => '', 'label' => __('common.all_branches')])
+                        ->all();
+                @endphp
                 <div>
-                    <x-select name="role">
-                        <option value="">{{ __('common.all_roles') }}</option>
-                        @foreach($roles as $role)
-                            <option value="{{ $role->value }}" {{ (string) request('role') === (string) $role->value ? 'selected' : '' }}>
-                                {{ $role->label() }}
-                            </option>
-                        @endforeach
-                    </x-select>
+                    <x-filter-select name="role" :options="$roleFilterOptions" :selected="request('role')" />
                 </div>
                 <div>
-                    <x-select name="region_id">
-                        <option value="">{{ __('common.all_branches') }}</option>
-                        @foreach($regions as $reg)
-                            <option value="{{ $reg->id }}" {{ request('region_id') == $reg->id ? 'selected' : '' }}>
-                                {{ $reg->name }}
-                            </option>
-                        @endforeach
-                    </x-select>
+                    <x-filter-select name="region_id" :options="$regionFilterOptions" :selected="request('region_id')" />
                 </div>
             @endif
             <div class="flex items-center gap-2">
@@ -71,6 +67,10 @@
                 <th class="px-4 py-3">{{ __('users.email') }}</th>
                 <th class="px-4 py-3">{{ __('users.role') }}</th>
                 <th class="px-4 py-3">{{ __('users.phone') }}</th>
+                <th class="px-4 py-3">{{ __('users.chat_id') }}</th>
+                @if(auth()->user()->isAdmin())
+                    <th class="px-4 py-3">{{ __('users.telegram_access') }}</th>
+                @endif
                 <th class="px-4 py-3">{{ __('reports.branch_select') }}</th>
                 <th class="px-4 py-3">{{ __('common.status') }}</th>
                 <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
@@ -87,11 +87,29 @@
                         </x-badge>
                     </td>
                     <td class="px-4 py-3 text-xs text-muted">
-                        <p>{{ $u->phone ?? '—' }}</p>
-                        @if($u->chat_id)
-                            <p class="text-[11px] text-primary/80 font-mono">TG: {{ $u->chat_id }}</p>
-                        @endif
+                        {{ format_phone($u->phone) ?: '—' }}
                     </td>
+                    <td class="px-4 py-3 font-mono text-xs text-muted whitespace-nowrap">
+                        {{ $u->chat_id ?? '—' }}
+                    </td>
+                    @if(auth()->user()->isAdmin())
+                        <td class="px-4 py-3">
+                            @if($u->isAdmin())
+                                <form method="POST" action="{{ route('users.telegram-access', $u) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button
+                                        type="submit"
+                                        class="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-xs font-semibold transition-colors {{ $u->telegram_allowed ? 'border-success/30 bg-success-soft text-success hover:bg-success/10' : 'border-danger/30 bg-danger-soft text-danger hover:bg-danger/10' }}"
+                                    >
+                                        {{ $u->telegram_allowed ? __('users.telegram_access_allowed') : __('users.telegram_access_denied') }}
+                                    </button>
+                                </form>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                        </td>
+                    @endif
                     <td class="px-4 py-3 text-xs text-muted">{{ $u->region?->name ?? '—' }}</td>
                     <td class="px-4 py-3">
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border {{ $u->is_active ? 'bg-success-soft text-success border-success/30' : 'bg-danger-soft text-danger border-danger/30' }}">
@@ -109,7 +127,7 @@
                             @if(auth()->id() !== $u->id)
                                 <button 
                                     type="button" 
-                                    @click="$dispatch('open-delete-modal', { action: '{{ route('users.destroy', $u->id) }}', title: '{{ __('users.delete_user_title') }}', message: '{{ __('users.delete_user_confirm', ['name' => addslashes($u->name)]) }}' })"
+                                    @click="$dispatch('open-delete-modal', { action: @js(route('users.destroy', $u->id)), title: @js(__('users.delete_user_title')), message: @js(__('users.delete_user_confirm', ['name' => $u->name])) })"
                                     class="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger-soft transition-colors" 
                                     title="{{ __('common.delete') }}"
                                 >

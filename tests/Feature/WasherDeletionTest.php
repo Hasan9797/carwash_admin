@@ -71,7 +71,8 @@ test('order creation saves washer_name and washer_phone snapshots', function () 
 
     expect($order->washer_id)->toBe($this->washer->id)
         ->and($order->washer_name)->toBe('Yuvuvchi Vali')
-        ->and($order->washer_phone)->toBe('+998901234567')
+        ->and($order->washer_phone)->toBe('998901234567')
+        ->and($order->washer_display_phone)->toBe('+998901234567')
         ->and($order->washer_display_name)->toBe('Yuvuvchi Vali');
 });
 
@@ -96,7 +97,8 @@ test('washer with orders can be deleted and order washer_id becomes null while s
     $order->refresh();
     expect($order->washer_id)->toBeNull()
         ->and($order->washer_name)->toBe('Yuvuvchi Vali')
-        ->and($order->washer_phone)->toBe('+998901234567')
+        ->and($order->washer_phone)->toBe('998901234567')
+        ->and($order->washer_display_phone)->toBe('+998901234567')
         ->and($order->washer_display_name)->toBe('Yuvuvchi Vali');
 });
 
@@ -143,7 +145,7 @@ test('washer report includes deleted washer orders via snapshot name', function 
     ]);
 
     $orderRepo = app(OrderRepositoryInterface::class);
-    $report = $orderRepo->reportByWasher(new ReportFilterDTO());
+    $report = $orderRepo->reportByWasher(new ReportFilterDTO);
 
     $found = $report->firstWhere('title', 'Nodir Yuvuvchi');
     expect($found)->not->toBeNull()

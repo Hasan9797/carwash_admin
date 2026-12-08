@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Enums\UserRole;
 use App\Models\User;
 use App\Services\Telegram\TelegramReportService;
 use App\Services\Telegram\TelegramService;
@@ -25,15 +24,10 @@ class SendDailyTelegramReportCommand extends Command
             return self::SUCCESS;
         }
 
-        $admins = User::query()
-            ->where('role', UserRole::ADMIN->value)
-            ->where('is_active', true)
-            ->whereNotNull('chat_id')
-            ->where('chat_id', '!=', '')
-            ->get();
+        $chatIds = User::getTelegramAllowedAdminChatIds();
 
-        if ($admins->isEmpty()) {
-            $this->info('No active admins with Telegram chat_id found.');
+        if ($chatIds === []) {
+            $this->info('No active Telegram-authorized admins found.');
 
             return self::SUCCESS;
         }
@@ -42,11 +36,11 @@ class SendDailyTelegramReportCommand extends Command
         $today = Carbon::today($timezone);
         $blocks = $reportService->buildReportBlocks($today->copy()->startOfDay(), $today->copy()->endOfDay());
 
-        foreach ($admins as $admin) {
-            $telegram->sendBlocks($admin->chat_id, $blocks);
+        foreach ($chatIds as $chatId) {
+            $telegram->sendBlocks($chatId, $blocks, parseMode: 'HTML');
         }
 
-        $this->info('Daily Telegram report sent to '.$admins->count().' admin(s).');
+        $this->info('Daily Telegram report sent to '.count($chatIds).' admin(s).');
 
         return self::SUCCESS;
     }

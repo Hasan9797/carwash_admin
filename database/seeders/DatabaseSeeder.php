@@ -99,12 +99,16 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Bosh Administrator',
                 'password' => Hash::make('password'),
                 'role' => UserRole::ADMIN,
-                'phone' => '+998901234567',
+                'phone' => '998901234567',
                 'chat_id' => env('SEEDER_ADMIN_CHAT_ID'),
                 'region_id' => $yunusobod->id,
                 'is_active' => true,
+                'telegram_allowed' => true,
             ]
         );
+        if (! $admin->telegram_allowed) {
+            $admin->forceFill(['telegram_allowed' => true])->save();
+        }
 
         $operator1 = User::firstOrCreate(
             ['email' => 'operator1@example.com'],
@@ -112,7 +116,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Jasur Operator',
                 'password' => Hash::make('password'),
                 'role' => UserRole::OPERATOR,
-                'phone' => '+998901112233',
+                'phone' => '998901112233',
                 'region_id' => $yunusobod->id,
                 'is_active' => true,
             ]
@@ -124,7 +128,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Farrux Operator',
                 'password' => Hash::make('password'),
                 'role' => UserRole::OPERATOR,
-                'phone' => '+998904445566',
+                'phone' => '998904445566',
                 'region_id' => $chilonzor->id,
                 'is_active' => true,
             ]
@@ -138,8 +142,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Rustam Qodirov',
                 'password' => Hash::make('password'),
                 'role' => UserRole::WASHER,
-                'phone' => '+998935550101',
-                'chat_id' => env('SEEDER_WASHER_CHAT_ID'),
+                'phone' => '998935550101',
                 'region_id' => $yunusobod->id,
                 'is_active' => true,
             ]
@@ -151,7 +154,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Alisher Karimov',
                 'password' => Hash::make('password'),
                 'role' => UserRole::WASHER,
-                'phone' => '+998935550202',
+                'phone' => '998935550202',
                 'region_id' => $chilonzor->id,
                 'is_active' => true,
             ]
@@ -163,7 +166,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Sanjar Saidov',
                 'password' => Hash::make('password'),
                 'role' => UserRole::WASHER,
-                'phone' => '+998935550303',
+                'phone' => '998935550303',
                 'region_id' => $mirzoUlugbek->id,
                 'is_active' => true,
             ]

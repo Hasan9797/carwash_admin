@@ -7,10 +7,9 @@
 
     @php
         $initialRole = (string) old('role', $user->role->value);
-        $initialCanLogin = in_array($initialRole, [(string) \App\Enums\UserRole::ADMIN->value, (string) \App\Enums\UserRole::OPERATOR->value], true);
     @endphp
 
-    <div class="max-w-2xl mx-auto">
+    <div class="mx-auto w-full max-w-5xl">
         <div class="mb-6 flex items-center justify-between">
             <div>
                 <h2 class="text-xl font-bold text-content">{{ __('users.edit_title') }}</h2>
@@ -25,7 +24,7 @@
             <form
                 method="POST"
                 action="{{ route('users.update', $user->id) }}"
-                class="space-y-5"
+                class="grid grid-cols-1 gap-5 md:grid-cols-2"
                 x-data="{
                     role: @js($initialRole),
                     get canLogin() {
@@ -39,29 +38,45 @@
 
                 <x-input label="{{ __('users.full_name') }}" name="name" :value="$user->name" required />
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    @if(auth()->user()->isOperator())
-                        <div>
-                            <label class="block text-xs font-medium text-muted mb-1.5">{{ __('users.role') }}</label>
-                            <div class="bg-surface-2 border border-border rounded-lg px-3.5 py-2 text-sm text-content font-medium">
-                                {{ \App\Enums\UserRole::WASHER->label() }}
-                            </div>
-                            <input type="hidden" name="role" value="{{ \App\Enums\UserRole::WASHER->value }}">
+                @if(auth()->user()->isOperator())
+                    <div>
+                        <label for="role" class="block text-xs font-medium text-content mb-1.5">{{ __('users.role') }}</label>
+                        <div class="rounded-lg border border-border bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-content">
+                            {{ \App\Enums\UserRole::WASHER->label() }}
                         </div>
-                    @else
-                        <x-select label="{{ __('users.role') }}" name="role" x-model="role" required>
-                            @foreach($roles as $role)
-                                <option value="{{ $role->value }}" {{ $initialRole === (string) $role->value ? 'selected' : '' }}>
-                                    {{ $role->label() }}
-                                </option>
-                            @endforeach
-                        </x-select>
-                    @endif
+                        <input type="hidden" name="role" value="{{ \App\Enums\UserRole::WASHER->value }}">
+                    </div>
+                @else
+                    <x-select label="{{ __('users.role') }}" name="role" x-model="role" required>
+                        @foreach($roles as $role)
+                            <option value="{{ $role->value }}" {{ $initialRole === (string) $role->value ? 'selected' : '' }}>
+                                {{ $role->label() }}
+                            </option>
+                        @endforeach
+                    </x-select>
+                @endif
 
-                    <x-input label="{{ __('users.phone') }}" name="phone" :value="$user->phone" />
-                </div>
+                <x-input label="{{ __('users.phone') }}" name="phone" :value="format_phone(old('phone', $user->phone))" />
 
-                <div x-show="true">
+                @if(auth()->user()->isAdmin())
+                    <x-input
+                        label="{{ __('users.chat_id') }}"
+                        name="chat_id"
+                        :value="old('chat_id', $user->chat_id)"
+                        maxlength="64"
+                        placeholder="{{ __('users.chat_id_placeholder') }}"
+                    />
+                @else
+                    <x-input
+                        label="{{ __('users.chat_id') }}"
+                        name="chat_id"
+                        :value="old('chat_id', $user->chat_id)"
+                        disabled
+                        placeholder="{{ __('users.chat_id_bot_managed') }}"
+                    />
+                @endif
+
+                <div>
                     <x-input
                         label="{{ __('users.email') }}"
                         name="email"
@@ -72,15 +87,13 @@
                     />
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
                     @if(auth()->user()->isOperator())
-                        <div>
-                            <label class="block text-xs font-medium text-muted mb-1.5">{{ __('users.branch') }}</label>
-                            <div class="bg-surface-2 border border-border rounded-lg px-3.5 py-2 text-sm text-content font-medium">
-                                {{ auth()->user()->region?->name ?? __('users.unassigned_branch') }}
-                            </div>
-                            <input type="hidden" name="region_id" value="{{ auth()->user()->region_id }}">
+                        <label for="region_id" class="block text-xs font-medium text-content mb-1.5">{{ __('users.branch') }}</label>
+                        <div class="rounded-lg border border-border bg-surface-2 px-3.5 py-2.5 text-sm font-medium text-content">
+                            {{ auth()->user()->region?->name ?? __('users.unassigned_branch') }}
                         </div>
+                        <input type="hidden" name="region_id" value="{{ auth()->user()->region_id }}">
                     @else
                         <x-select label="{{ __('users.branch') }}" name="region_id">
                             <option value="">{{ __('users.unassigned_branch') }}</option>
@@ -91,11 +104,9 @@
                             @endforeach
                         </x-select>
                     @endif
-
-                    <x-input label="Telegram Chat ID" name="chat_id" :value="$user->chat_id" placeholder="123456789 (ixtiyoriy)" />
                 </div>
 
-                <div>
+                <div class="md:col-span-2">
                     <x-input
                         label="{{ __('users.password_edit_hint') }}"
                         name="password"
@@ -104,13 +115,22 @@
                     />
                 </div>
 
-                <div class="flex items-center gap-2 pt-2">
-                    <input type="hidden" name="is_active" value="0">
-                    <input type="checkbox" name="is_active" id="is_active" value="1" {{ old('is_active', $user->is_active) ? 'checked' : '' }} class="rounded border-border text-primary focus:ring-primary/20 bg-surface">
-                    <label for="is_active" class="text-xs font-medium text-content">{{ __('users.is_active') }}</label>
+                <div class="md:col-span-2 grid grid-cols-1 gap-3 {{ auth()->user()->isAdmin() ? 'sm:grid-cols-2' : '' }}">
+                    @if(auth()->user()->isAdmin())
+                        <label for="telegram_allowed" class="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
+                            <input type="hidden" name="telegram_allowed" value="0">
+                            <input type="checkbox" name="telegram_allowed" id="telegram_allowed" value="1" {{ old('telegram_allowed', $user->telegram_allowed) ? 'checked' : '' }} class="h-5 w-5 rounded border-border bg-surface text-primary focus:ring-primary/20">
+                            <span class="text-sm font-medium text-content">{{ __('users.telegram_access') }}</span>
+                        </label>
+                    @endif
+                    <label for="is_active" class="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
+                        <input type="hidden" name="is_active" value="0">
+                        <input type="checkbox" name="is_active" id="is_active" value="1" {{ old('is_active', $user->is_active) ? 'checked' : '' }} class="h-5 w-5 rounded border-border bg-surface text-primary focus:ring-primary/20">
+                        <span class="text-sm font-medium text-content">{{ __('users.is_active') }}</span>
+                    </label>
                 </div>
 
-                <div class="pt-4 border-t border-border flex justify-end gap-3">
+                <div class="md:col-span-2 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
                     <a href="{{ route('users.index') }}"><x-button variant="secondary">{{ __('common.cancel') }}</x-button></a>
                     <x-button type="submit" variant="primary">{{ __('users.save_changes') }}</x-button>
                 </div>

@@ -233,8 +233,8 @@
             </header>
 
             <!-- Sahifa asosiy qismi -->
-            <main class="flex-1">
-                <div class="w-full max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+            <main class="min-w-0 flex-1">
+                <div class="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 px-4 py-6 sm:px-6">
                     <!-- Flash Alerts -->
                     @if(session('success'))
                         <x-alert type="success">

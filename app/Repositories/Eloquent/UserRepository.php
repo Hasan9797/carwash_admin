@@ -11,6 +11,7 @@ use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class UserRepository implements UserRepositoryInterface
 {
@@ -20,11 +21,22 @@ class UserRepository implements UserRepositoryInterface
             ->with('region')
             ->when(! empty($filters['search']), function ($q) use ($filters) {
                 $search = trim((string) $filters['search']);
-                $q->where(function ($sub) use ($search) {
+                $normalizedPhone = normalize_phone($search);
+                $phoneDigits = preg_replace('/\D+/', '', $search);
+                $phoneExpression = DB::connection()->getDriverName() === 'mysql'
+                    ? 'CAST(phone AS CHAR)'
+                    : 'CAST(phone AS TEXT)';
+
+                $q->where(function ($sub) use ($search, $normalizedPhone, $phoneDigits, $phoneExpression) {
                     $sub->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
-                        ->orWhere('phone', 'like', "%{$search}%")
                         ->orWhere('chat_id', 'like', "%{$search}%");
+
+                    if ($normalizedPhone !== null) {
+                        $sub->orWhere('phone', $normalizedPhone);
+                    } elseif (is_string($phoneDigits) && $phoneDigits !== '') {
+                        $sub->orWhereRaw("{$phoneExpression} LIKE ?", ["%{$phoneDigits}%"]);
+                    }
                 });
             })
             ->when(! empty($filters['exclude_admin']), fn ($q) => $q->where('role', '!=', UserRole::ADMIN->value))

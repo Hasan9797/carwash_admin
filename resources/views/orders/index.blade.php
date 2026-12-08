@@ -27,64 +27,31 @@
     </div>
 
     <!-- Filtr paneli -->
-    <x-card>
+    <x-card class="overflow-visible">
         @php
             $canFilterRegion = ! auth()->user()?->isOperator();
             $hasActiveOrdersFilter = collect(['search', 'status', 'category_id', 'washer_id', 'region_id', 'date_from', 'date_to'])
                 ->contains(fn ($key) => request()->filled($key));
+            $statusFilterOptions = collect($statuses)
+                ->map(fn ($status) => ['value' => (string) $status->value, 'label' => $status->label()])
+                ->prepend(['value' => '', 'label' => __('common.all_statuses')])
+                ->all();
+            $categoryFilterOptions = collect($categories)
+                ->map(fn ($category) => ['value' => (string) $category->id, 'label' => $category->name])
+                ->prepend(['value' => '', 'label' => __('common.all_services')])
+                ->all();
+            $washerFilterOptions = collect($washers)
+                ->map(fn ($washer) => ['value' => (string) $washer->id, 'label' => $washer->name])
+                ->prepend(['value' => '', 'label' => __('common.all_washers')])
+                ->all();
+            $regionFilterOptions = collect($regions)
+                ->map(fn ($region) => ['value' => (string) $region->id, 'label' => $region->name])
+                ->prepend(['value' => '', 'label' => __('common.all_branches')])
+                ->all();
         @endphp
-        <form method="GET" action="{{ route('orders.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 {{ $canFilterRegion ? 'xl:grid-cols-7' : 'xl:grid-cols-6' }} gap-3">
-            <div>
-                <x-input 
-                    name="search" 
-                    placeholder="{{ __('orders.search_placeholder') }}" 
-                    value="{{ request('search') }}"
-                />
-            </div>
-            <div>
-                <x-select name="status">
-                    <option value="">{{ __('common.all_statuses') }}</option>
-                    @foreach($statuses as $st)
-                        <option value="{{ $st->value }}" {{ (string) request('status') === (string) $st->value ? 'selected' : '' }}>
-                            {{ $st->label() }}
-                        </option>
-                    @endforeach
-                </x-select>
-            </div>
-            <div>
-                <x-select name="category_id">
-                    <option value="">{{ __('common.all_services') }}</option>
-                    @foreach($categories as $cat)
-                        <option value="{{ $cat->id }}" {{ (string) request('category_id') === (string) $cat->id ? 'selected' : '' }}>
-                            {{ $cat->name }}
-                        </option>
-                    @endforeach
-                </x-select>
-            </div>
-            <div>
-                <x-select name="washer_id">
-                    <option value="">{{ __('common.all_washers') }}</option>
-                    @foreach($washers as $w)
-                        <option value="{{ $w->id }}" {{ (string) request('washer_id') === (string) $w->id ? 'selected' : '' }}>
-                            {{ $w->name }}
-                        </option>
-                    @endforeach
-                </x-select>
-            </div>
-            @if($canFilterRegion)
-                <div>
-                    <x-select name="region_id">
-                        <option value="">{{ __('common.all_branches') }}</option>
-                        @foreach($regions as $reg)
-                            <option value="{{ $reg->id }}" {{ (string) request('region_id') === (string) $reg->id ? 'selected' : '' }}>
-                                {{ $reg->name }}
-                            </option>
-                        @endforeach
-                    </x-select>
-                </div>
-            @endif
-            <div class="sm:col-span-2 lg:col-span-2 xl:col-span-2 flex items-center gap-2">
-                <div class="flex-1 min-w-0">
+        <form method="GET" action="{{ route('orders.index') }}" class="space-y-3">
+            <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
+                <div class="min-w-0 sm:col-span-1 lg:flex-1">
                     <x-date-range-picker
                         name-from="date_from"
                         name-to="date_to"
@@ -93,17 +60,42 @@
                         placeholder="Sanani tanlang"
                     />
                 </div>
-                <x-button type="submit" variant="secondary" class="h-[38px] px-3 shrink-0">
-                    <svg class="w-4 h-4 text-content" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div class="relative min-w-0 sm:col-span-1 lg:flex-1">
+                    <x-input
+                        name="search"
+                        placeholder="{{ __('orders.search_placeholder') }}"
+                        value="{{ request('search') }}"
+                        class="{{ $hasActiveOrdersFilter ? 'pr-12' : '' }}"
+                    />
+                    @if($hasActiveOrdersFilter)
+                        <a href="{{ route('orders.index') }}" aria-label="{{ __('common.clear') }}" title="{{ __('common.clear') }}" class="absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-danger-soft hover:text-danger">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </a>
+                    @endif
+                </div>
+                <x-button type="submit" variant="secondary" class="h-[38px] w-full gap-2 whitespace-nowrap sm:col-span-2 lg:w-auto lg:shrink-0">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
+                    <span>{{ __('common.filter') }}</span>
                 </x-button>
-                @if($hasActiveOrdersFilter)
-                    <a href="{{ route('orders.index') }}" class="p-2 text-muted hover:text-danger rounded-lg hover:bg-danger-soft shrink-0" title="{{ __('common.clear') }}">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </a>
+            </div>
+            <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 {{ $canFilterRegion ? 'lg:grid-cols-4' : 'lg:grid-cols-3' }}">
+                <div>
+                    <x-filter-select name="status" :options="$statusFilterOptions" :selected="request('status')" />
+                </div>
+                <div>
+                    <x-filter-select name="category_id" :options="$categoryFilterOptions" :selected="request('category_id')" />
+                </div>
+                <div>
+                    <x-filter-select name="washer_id" :options="$washerFilterOptions" :selected="request('washer_id')" />
+                </div>
+                @if($canFilterRegion)
+                    <div>
+                        <x-filter-select name="region_id" :options="$regionFilterOptions" :selected="request('region_id')" />
+                    </div>
                 @endif
             </div>
         </form>

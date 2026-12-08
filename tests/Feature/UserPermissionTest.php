@@ -47,6 +47,54 @@ beforeEach(function () {
     ]);
 });
 
+test('admin can manage unique Telegram chat IDs and user views display them', function () {
+    $this->actingAs($this->admin)->post(route('users.store'), [
+        'name' => 'Chat ID Washer',
+        'role' => UserRole::WASHER->value,
+        'phone' => '998901112288',
+        'chat_id' => '123456789',
+        'region_id' => $this->region->id,
+    ])->assertRedirect(route('users.index'));
+
+    $createdUser = User::query()->where('name', 'Chat ID Washer')->firstOrFail();
+    expect($createdUser->chat_id)->toBe('123456789');
+
+    $this->actingAs($this->admin)->put(route('users.update', $createdUser), [
+        'name' => $createdUser->name,
+        'role' => UserRole::WASHER->value,
+        'phone' => $createdUser->phone,
+        'chat_id' => '987654321',
+        'region_id' => $this->region->id,
+    ])->assertRedirect(route('users.index'));
+
+    expect($createdUser->fresh()->chat_id)->toBe('987654321');
+
+    $this->actingAs($this->admin)->post(route('users.store'), [
+        'name' => 'Duplicate Chat ID Washer',
+        'role' => UserRole::WASHER->value,
+        'chat_id' => '987654321',
+        'region_id' => $this->region->id,
+    ])->assertSessionHasErrors(['chat_id']);
+
+    $this->actingAs($this->admin)->get(route('users.index'))
+        ->assertOk()
+        ->assertSee(__('users.chat_id'))
+        ->assertSee('987654321');
+
+    $this->actingAs($this->admin)->get(route('users.create'))
+        ->assertOk()
+        ->assertSee('name="chat_id"', false);
+
+    $this->actingAs($this->admin)->get(route('users.edit', $createdUser))
+        ->assertOk()
+        ->assertSee('name="chat_id"', false);
+
+    $this->actingAs($this->operator)->get(route('users.edit', $this->washer))
+        ->assertOk()
+        ->assertSee('name="chat_id"', false)
+        ->assertSee('disabled', false);
+});
+
 test('operator can view only washers in users list and admin or operator users are excluded', function () {
     $colleagueOperator = User::create([
         'name' => 'Hamkasb Operator',
@@ -146,6 +194,7 @@ test('operator can create, edit and delete a washer or operator', function () {
         'role' => UserRole::WASHER->value,
         'phone' => '+998901112233',
         'chat_id' => '99887766',
+        'telegram_allowed' => true,
         'region_id' => $this->region->id,
         'password' => 'secret123',
     ]);
@@ -154,12 +203,16 @@ test('operator can create, edit and delete a washer or operator', function () {
     $createdUser = User::where('email', 'newwasher@example.com')->first();
     expect($createdUser)->not->toBeNull()
         ->and($createdUser->role)->toBe(UserRole::WASHER)
-        ->and($createdUser->chat_id)->toBe('99887766');
+        ->and($createdUser->phone)->toBe('998901112233')
+        ->and($createdUser->chat_id)->toBeNull()
+        ->and($createdUser->telegram_allowed)->toBeFalse();
 
     // 2. Edit washer
     $editResponse = $this->actingAs($this->operator)->get(route('users.edit', $createdUser->id));
     $editResponse->assertOk()
         ->assertSee('Yangi Yuvuvchi');
+
+    $createdUser->update(['chat_id' => '99887766']);
 
     // 3. Update washer
     $updateResponse = $this->actingAs($this->operator)->put(route('users.update', $createdUser->id), [
@@ -167,12 +220,14 @@ test('operator can create, edit and delete a washer or operator', function () {
         'email' => 'newwasher@example.com',
         'role' => UserRole::WASHER->value,
         'phone' => '+998901112233',
-        'chat_id' => '99887766',
+        'chat_id' => '111222333',
+        'telegram_allowed' => true,
         'region_id' => $this->region->id,
     ]);
 
     $updateResponse->assertRedirect(route('users.index'));
     expect($createdUser->fresh()->name)->toBe('Yangi Yuvuvchi Yangilandi');
+    expect($createdUser->fresh()->chat_id)->toBe('99887766');
 
     // 4. Delete washer
     $deleteResponse = $this->actingAs($this->operator)->delete(route('users.destroy', $createdUser->id));
@@ -462,8 +517,9 @@ test('user edit form displays all fields including login and deactivating user u
         ->assertSee('name="email"', false)
         ->assertSee('name="role"', false)
         ->assertSee('name="phone"', false)
-        ->assertSee('name="region_id"', false)
         ->assertSee('name="chat_id"', false)
+        ->assertSee('name="region_id"', false)
+        ->assertSee('name="telegram_allowed"', false)
         ->assertSee('name="password"', false)
         ->assertSee('name="is_active"', false);
 
@@ -559,4 +615,63 @@ test('operator sees and updates status only for orders belonging to their own re
         ->assertRedirect();
 
     expect($ownOrder->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
+});
+
+test('only admins can see and toggle Telegram bot access', function () {
+    $this->admin->update([
+        'chat_id' => '1122334455',
+        'telegram_allowed' => false,
+    ]);
+
+    $this->actingAs($this->operator)
+        ->get(route('users.index'))
+        ->assertOk()
+        ->assertDontSee(__('users.telegram_access'));
+
+    $this->actingAs($this->operator)
+        ->patch(route('users.telegram-access', $this->admin))
+        ->assertForbidden();
+
+    Cache::forget(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
+    expect(User::getTelegramAllowedAdminChatIds())->toBe([]);
+    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeTrue();
+
+    $this->actingAs($this->admin)
+        ->patch(route('users.telegram-access', $this->admin))
+        ->assertRedirect();
+
+    expect($this->admin->fresh()->telegram_allowed)->toBeTrue()
+        ->and(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse()
+        ->and(User::getTelegramAllowedAdminChatIds())->toBe(['1122334455']);
+});
+
+test('admin can set Telegram access on admin users while operator-supplied values are ignored', function () {
+    $this->actingAs($this->admin)->post(route('users.store'), [
+        'name' => 'Allowed Telegram Admin',
+        'email' => 'allowed_telegram_admin',
+        'role' => UserRole::ADMIN->value,
+        'telegram_allowed' => true,
+        'is_active' => true,
+    ])->assertRedirect(route('users.index'));
+
+    $createdAdmin = User::query()->where('email', 'allowed_telegram_admin')->firstOrFail();
+    expect($createdAdmin->telegram_allowed)->toBeTrue();
+
+    $this->actingAs($this->admin)->put(route('users.update', $createdAdmin), [
+        'name' => $createdAdmin->name,
+        'email' => $createdAdmin->email,
+        'role' => UserRole::ADMIN->value,
+        'telegram_allowed' => false,
+        'is_active' => true,
+    ])->assertRedirect(route('users.index'));
+
+    expect($createdAdmin->fresh()->telegram_allowed)->toBeFalse();
+
+    $this->actingAs($this->operator)->get(route('users.create'))
+        ->assertOk()
+        ->assertDontSee('name="telegram_allowed"', false);
+
+    $this->actingAs($this->admin)->get(route('users.create'))
+        ->assertOk()
+        ->assertSee('name="telegram_allowed"', false);
 });

@@ -36,7 +36,9 @@ class Order extends Model
 
     public function getWasherDisplayPhoneAttribute(): ?string
     {
-        return $this->washer?->phone ?? $this->washer_phone ?? null;
+        $phone = $this->washer?->phone ?? $this->washer_phone;
+
+        return $phone === null ? null : format_phone($phone);
     }
 
     protected function casts(): array
@@ -53,6 +55,14 @@ class Order extends Model
     {
         return Attribute::make(
             set: fn (?string $value) => $value !== null ? Car::normalizePlateNumber($value) : null,
+        );
+    }
+
+    protected function washerPhone(): Attribute
+    {
+        return Attribute::make(
+            get: fn (mixed $value): ?string => $value === null ? null : normalize_phone($value),
+            set: fn (mixed $value): ?string => normalize_phone($value),
         );
     }
 

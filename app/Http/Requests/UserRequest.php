@@ -11,6 +11,18 @@ use Illuminate\Validation\Rule;
 
 class UserRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $phone = $this->input('phone');
+        if ($phone === null || (is_string($phone) && trim($phone) === '')) {
+            return;
+        }
+
+        $this->merge([
+            'phone' => normalize_phone($phone) ?? $phone,
+        ]);
+    }
+
     public function authorize(): bool
     {
         $actor = $this->user();
@@ -45,7 +57,7 @@ class UserRequest extends FormRequest
         $roleValue = (int) $this->input('role');
         $requiresLogin = in_array($roleValue, [UserRole::ADMIN->value, UserRole::OPERATOR->value], true);
 
-        return [
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
                 $requiresLogin ? 'required' : 'nullable',
@@ -54,12 +66,29 @@ class UserRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($userId),
             ],
             'role' => $roleRules,
-            'phone' => ['nullable', 'string', 'max:30'],
-            'chat_id' => ['nullable', 'string', 'max:64', Rule::unique('users', 'chat_id')->ignore($userId)],
+            'phone' => [
+                'nullable',
+                'integer',
+                'digits:12',
+                'starts_with:998',
+                Rule::unique('users', 'phone')->ignore($userId),
+            ],
             'region_id' => ['nullable', 'integer', 'exists:regions,id'],
             'password' => ['nullable', 'string', 'min:6'],
             'is_active' => ['nullable', 'boolean'],
         ];
+
+        if ($actor?->isAdmin()) {
+            $rules['telegram_allowed'] = ['sometimes', 'boolean'];
+            $rules['chat_id'] = [
+                'nullable',
+                'string',
+                'max:64',
+                Rule::unique('users', 'chat_id')->ignore($userId),
+            ];
+        }
+
+        return $rules;
     }
 
     public function attributes(): array

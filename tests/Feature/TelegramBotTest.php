@@ -11,14 +11,19 @@ use App\Models\Region;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\Telegram\TelegramBotHandler;
+use App\Services\Telegram\TelegramReportService;
 use App\Services\Telegram\TelegramService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 beforeEach(function () {
     config()->set('telegram.bot_token', 'test_dummy_token_12345');
     config()->set('telegram.webhook_secret', 'test_webhook_secret');
     config()->set('app.timezone', 'Asia/Tashkent');
+    Cache::forget('telegram:active-bot-messages:111222333');
+    Cache::forget('telegram:main-menu-message:111222333');
 
     $this->region = Region::create([
         'name_uz' => 'Yunusobod filiali',
@@ -45,9 +50,11 @@ beforeEach(function () {
         'email' => 'admin_bot@example.com',
         'password' => bcrypt('password'),
         'role' => UserRole::ADMIN,
+        'phone' => '998901112233',
         'chat_id' => '111222333',
         'region_id' => $this->region->id,
         'is_active' => true,
+        'telegram_allowed' => true,
     ]);
 
     $this->operator = User::create([
@@ -55,7 +62,7 @@ beforeEach(function () {
         'email' => 'operator_bot@example.com',
         'password' => bcrypt('password'),
         'role' => UserRole::OPERATOR,
-        'chat_id' => '444555666',
+        'phone' => '998901112244',
         'region_id' => $this->region->id,
         'is_active' => true,
     ]);
@@ -65,13 +72,13 @@ beforeEach(function () {
         'email' => 'washer_bot@example.com',
         'password' => bcrypt('password'),
         'role' => UserRole::WASHER,
-        'chat_id' => '777888999',
+        'phone' => '998901112255',
         'region_id' => $this->region->id,
         'is_active' => true,
     ]);
 });
 
-test('unregistered user gets unauthorized message with no menu', function () {
+test('unlinked user is asked to share a contact after /start', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
     ]);
@@ -80,15 +87,18 @@ test('unregistered user gets unauthorized message with no menu', function () {
     $handler->handleUpdate([
         'message' => [
             'chat' => ['id' => 999000111],
+            'from' => ['id' => 999000111],
             'text' => '/start',
         ],
     ]);
 
     Http::assertSent(function ($request) {
+        $keyboard = (string) ($request['reply_markup'] ?? '');
+
         return str_contains($request->url(), 'sendMessage')
             && $request['chat_id'] === 999000111
-            && $request['text'] === "Sizga ruxsat berilmagan, admin bilan bog'laning"
-            && str_contains((string) ($request['reply_markup'] ?? ''), 'remove_keyboard');
+            && $request['text'] === 'Telefon raqamingizni yuboring'
+            && str_contains($keyboard, 'request_contact');
     });
 });
 
@@ -103,7 +113,8 @@ test('inactive user is denied on message and callback', function () {
     $handler->handleUpdate([
         'message' => [
             'chat' => ['id' => 111222333],
-            'text' => '/start',
+            'from' => ['id' => 111222333],
+            'text' => '+998 90 111-22-33',
         ],
     ]);
 
@@ -121,17 +132,18 @@ test('inactive user is denied on message and callback', function () {
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'sendMessage')
-            && $request['text'] === "Sizga ruxsat berilmagan, admin bilan bog'laning";
+            && $request['text'] === 'Sizga ruxsat berilmagan'
+            && str_contains((string) ($request['reply_markup'] ?? ''), 'remove_keyboard');
     });
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'answerCallbackQuery')
             && $request['callback_query_id'] === 'cb_inactive'
-            && $request['text'] === "Sizga ruxsat berilmagan, admin bilan bog'laning";
+            && $request['text'] === 'Sizga ruxsat berilmagan';
     });
 });
 
-test('operator and washer get restricted message on bot access and cannot use callbacks', function () {
+test('operators and washers cannot access admin bot features or finish orders', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
     ]);
@@ -151,14 +163,16 @@ test('operator and washer get restricted message on bot access and cannot use ca
     $handler->handleUpdate([
         'message' => [
             'chat' => ['id' => 444555666],
-            'text' => '/start',
+            'from' => ['id' => 444555666],
+            'text' => '+998901112244',
         ],
     ]);
 
     $handler->handleUpdate([
         'message' => [
             'chat' => ['id' => 777888999],
-            'text' => '/start',
+            'from' => ['id' => 777888999],
+            'text' => '+998901112255',
         ],
     ]);
 
@@ -179,20 +193,27 @@ test('operator and washer get restricted message on bot access and cannot use ca
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'sendMessage')
             && $request['chat_id'] === 444555666
-            && $request['text'] === 'Bu bot faqat adminlar uchun';
+            && $request['text'] === 'Sizga ruxsat berilmagan';
     });
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'sendMessage')
             && $request['chat_id'] === 777888999
-            && $request['text'] === 'Bu bot faqat adminlar uchun'
+            && $request['text'] === 'Sizga ruxsat berilmagan'
             && str_contains((string) ($request['reply_markup'] ?? ''), 'remove_keyboard');
     });
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'answerCallbackQuery')
             && $request['callback_query_id'] === 'cb_washer_denied'
-            && $request['text'] === 'Bu bot faqat adminlar uchun';
+            && $request['text'] === 'Sizga ruxsat berilmagan';
+    });
+
+    Http::assertSent(function ($request) {
+        return str_contains($request->url(), 'sendMessage')
+            && $request['chat_id'] === 777888999
+            && $request['text'] === 'Sizga ruxsat berilmagan'
+            && str_contains((string) ($request['reply_markup'] ?? ''), 'remove_keyboard');
     });
 });
 
@@ -211,12 +232,217 @@ test('registered admin receives admin menu on /start', function () {
 
     Http::assertSent(function ($request) {
         $markup = (string) ($request['reply_markup'] ?? '');
+        $keyboard = json_decode($markup, true);
 
         return str_contains($request->url(), 'sendMessage')
             && str_contains($markup, 'Hodimlar')
             && str_contains($markup, 'Filiallar')
-            && str_contains($markup, 'Hisobotlar');
+            && str_contains($markup, 'Hisobotlar')
+            && ($keyboard['is_persistent'] ?? false) === true;
     });
+});
+
+test('admin can connect by sharing their own Telegram contact', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $admin = User::create([
+        'name' => 'Phone Linked Admin',
+        'email' => 'phone_linked_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551122',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+
+    $handler = app(TelegramBotHandler::class);
+    $handler->handleUpdate([
+        'message' => [
+            'chat' => ['id' => 888777666],
+            'from' => ['id' => 888777666],
+            'text' => '/start',
+        ],
+    ]);
+    $handler->handleUpdate([
+        'message' => [
+            'chat' => ['id' => 888777666],
+            'from' => ['id' => 888777666],
+            'contact' => [
+                'user_id' => 888777666,
+                'phone_number' => '+998 90 555-11-22',
+            ],
+        ],
+    ]);
+
+    expect($admin->fresh()->chat_id)->toBe('888777666')
+        ->and(User::isTelegramAllowedAdminChat('888777666'))->toBeTrue();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && $request['text'] === 'Telefon raqamingizni yuboring'
+        && str_contains((string) $request['reply_markup'], 'request_contact'));
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && str_contains($request['text'], 'CAR WASH hisobot botiga ulandingiz')
+        && str_contains((string) $request['reply_markup'], 'Hisobotlar'));
+});
+
+test('admin can connect by typing their phone number manually', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $admin = User::create([
+        'name' => 'Manual Phone Admin',
+        'email' => 'manual_phone_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551133',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+
+    app(TelegramBotHandler::class)->handleUpdate([
+        'message' => [
+            'chat' => ['id' => 888777665],
+            'from' => ['id' => 888777665],
+            'text' => '905551133',
+        ],
+    ]);
+
+    expect($admin->fresh()->chat_id)->toBe('888777665');
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && str_contains($request['text'], 'CAR WASH hisobot botiga ulandingiz'));
+});
+
+test('contact owned by another Telegram account is rejected and logged', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+    Log::spy();
+
+    $admin = User::create([
+        'name' => 'Mismatched Contact Admin',
+        'email' => 'mismatched_contact_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551144',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+
+    app(TelegramBotHandler::class)->handleUpdate([
+        'message' => [
+            'chat' => ['id' => 888777664],
+            'from' => ['id' => 888777664],
+            'contact' => [
+                'user_id' => 888777663,
+                'phone_number' => '+998 90 555-11-44',
+            ],
+        ],
+    ]);
+
+    expect($admin->fresh()->chat_id)->toBeNull();
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && $request['text'] === 'Sizga ruxsat berilmagan'
+        && str_contains((string) $request['reply_markup'], 'remove_keyboard'));
+    Log::shouldHaveReceived('warning')->once();
+});
+
+test('inactive, unapproved, washer, and already-linked phone accounts cannot connect', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $inactiveAdmin = User::create([
+        'name' => 'Inactive Phone Admin',
+        'email' => 'inactive_phone_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551155',
+        'is_active' => false,
+        'telegram_allowed' => true,
+    ]);
+    $unapprovedAdmin = User::create([
+        'name' => 'Unapproved Phone Admin',
+        'email' => 'unapproved_phone_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551166',
+        'is_active' => true,
+        'telegram_allowed' => false,
+    ]);
+    $linkedAdmin = User::create([
+        'name' => 'Already Linked Admin',
+        'email' => 'already_linked_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551177',
+        'chat_id' => '888777661',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+    $boundChatUser = User::create([
+        'name' => 'Bound Chat User',
+        'email' => 'bound_chat_user@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::OPERATOR,
+        'chat_id' => '888777655',
+        'is_active' => true,
+    ]);
+
+    $handler = app(TelegramBotHandler::class);
+    foreach ([
+        ['chat_id' => 888777660, 'phone' => '905551155'],
+        ['chat_id' => 888777659, 'phone' => '905551166'],
+        ['chat_id' => 888777658, 'phone' => '901112255'],
+        ['chat_id' => 888777657, 'phone' => '905551177'],
+        ['chat_id' => 888777655, 'phone' => '905551188'],
+        ['chat_id' => 888777654, 'phone' => '900000000'],
+    ] as $attempt) {
+        $handler->handleUpdate([
+            'message' => [
+                'chat' => ['id' => $attempt['chat_id']],
+                'from' => ['id' => $attempt['chat_id']],
+                'text' => $attempt['phone'],
+            ],
+        ]);
+    }
+
+    expect($inactiveAdmin->fresh()->chat_id)->toBeNull()
+        ->and($unapprovedAdmin->fresh()->chat_id)->toBeNull()
+        ->and($linkedAdmin->fresh()->chat_id)->toBe('888777661')
+        ->and($boundChatUser->fresh()->chat_id)->toBe('888777655')
+        ->and($this->washer->fresh()->chat_id)->toBeNull();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && $request['text'] === 'Sizga ruxsat berilmagan'
+        && str_contains((string) $request['reply_markup'], 'remove_keyboard'));
+});
+
+test('Telegram admin allowlist cache clears when access-relevant user data changes', function () {
+    $admin = User::create([
+        'name' => 'Cached Telegram Admin',
+        'email' => 'cached_telegram_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'phone' => '998905551188',
+        'chat_id' => '888777656',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+
+    expect(User::getTelegramAllowedAdminChatIds())->toContain('888777656')
+        ->and(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeTrue();
+
+    $admin->update(['phone' => '998905551199']);
+    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse();
+
+    expect(User::getTelegramAllowedAdminChatIds())->toContain('888777656');
+    $admin->update(['role' => UserRole::OPERATOR]);
+    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse()
+        ->and(User::getTelegramAllowedAdminChatIds())->not->toContain('888777656');
 });
 
 test('operator order creation forces operator region_id even if request sends another region_id', function () {
@@ -308,7 +534,8 @@ test('admin can view staff and regions lists', function () {
         ],
     ]);
 
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'editMessageText')
+        && (int) $r['message_id'] === 10
         && str_contains($r['text'], 'Yunusobod filiali')
         && str_contains($r['text'], 'Chilonzor filiali'));
 });
@@ -365,15 +592,265 @@ test('admin report shows region blocks with done pending cancelled counts and to
     ]);
 
     Http::assertSent(function ($r) {
-        return str_contains($r->url(), 'sendMessage')
-            && str_contains($r['text'], 'Hisobot: Yunusobod filiali')
-            && str_contains($r['text'], 'VIP Yuvish: 3')
-            && str_contains($r['text'], '✅ 1 | ⏳ 1 | ❌ 1')
-            && str_contains($r['text'], "100 000 so'm");
+        return str_contains($r->url(), 'editMessageText')
+            && (int) $r['message_id'] === 700
+            && $r['parse_mode'] === 'HTML'
+            && str_contains($r['text'], '📊 <b>KUNLIK HISOBOT — Yunusobod filiali</b>')
+            && str_contains($r['text'], '📅 <i>')
+            && str_contains($r['text'], '━━━━━━━━━━━━━━━━━━━━')
+            && str_contains($r['text'], '🚗 <b>VIP Yuvish</b> — <b>3 ta</b>')
+            && str_contains($r['text'], '└ ✅ 1  •  ⏳ 1  •  ❌ 1')
+            && str_contains($r['text'], '💰 <b>Jami tushum:</b>')
+            && str_contains($r['text'], '<code>100 000 so\'m</code>')
+            && str_contains($r['text'], '👷 <b>Hodimlar ulushi (50%):</b> <code>50 000 so\'m</code>')
+            && str_contains($r['text'], '📈 <b>Qolgan foyda:</b> <code>50 000 so\'m</code>');
     });
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), 'sendMessage'));
 });
 
-test('admin inline calendar validates range over 31 days and future dates then sends report and deletes calendar', function () {
+test('branch selection and back button edit the same report menu message', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 21]], 200),
+    ]);
+
+    $handler = app(TelegramBotHandler::class);
+    $handler->handleUpdate([
+        'callback_query' => [
+            'id' => 'cb_scope_region',
+            'from' => ['id' => 111222333],
+            'data' => 'rep:scope:region',
+            'message' => [
+                'chat' => ['id' => 111222333],
+                'message_id' => 700,
+            ],
+        ],
+    ]);
+    $handler->handleUpdate([
+        'callback_query' => [
+            'id' => 'cb_scope_root',
+            'from' => ['id' => 111222333],
+            'data' => 'rep:scope:root',
+            'message' => [
+                'chat' => ['id' => 111222333],
+                'message_id' => 700,
+            ],
+        ],
+    ]);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && (int) $request['message_id'] === 700
+        && str_contains($request['text'], 'Filialni tanlang:')
+        && str_contains((string) $request['reply_markup'], 'rep:reg:'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && (int) $request['message_id'] === 700
+        && str_contains($request['text'], 'Hisobotlar')
+        && str_contains((string) $request['reply_markup'], 'rep:scope:region'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'answerCallbackQuery')
+        && $request['callback_query_id'] === 'cb_scope_region');
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'answerCallbackQuery')
+        && $request['callback_query_id'] === 'cb_scope_root');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'sendMessage'));
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'deleteMessage'));
+});
+
+test('report menu falls back to delete and send when editing fails', function () {
+    Http::fake(function ($request) {
+        if (str_contains($request->url(), 'editMessageText')) {
+            return Http::response(['ok' => false, 'description' => 'message is not modified'], 400);
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 21]], 200);
+    });
+
+    app(TelegramBotHandler::class)->handleUpdate([
+        'callback_query' => [
+            'id' => 'cb_scope_all_fallback',
+            'from' => ['id' => 111222333],
+            'data' => 'rep:scope:all',
+            'message' => [
+                'chat' => ['id' => 111222333],
+                'message_id' => 701,
+            ],
+        ],
+    ]);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && (int) $request['message_id'] === 701);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && (int) $request['message_id'] === 701);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && str_contains($request['text'], 'Barcha filiallar')
+        && str_contains($request['text'], 'Davrni tanlang:'));
+});
+
+test('report callback falls back to split messages when report editing fails', function () {
+    Http::fake(function ($request) {
+        if (str_contains($request->url(), 'editMessageText')) {
+            return Http::response(['ok' => false, 'description' => 'message is too long'], 400);
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 22]], 200);
+    });
+
+    app(TelegramBotHandler::class)->handleUpdate([
+        'callback_query' => [
+            'id' => 'cb_report_fallback',
+            'from' => ['id' => 111222333],
+            'data' => 'rep:period:all:0:daily',
+            'message' => [
+                'chat' => ['id' => 111222333],
+                'message_id' => 702,
+            ],
+        ],
+    ]);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && (int) $request['message_id'] === 702);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && (int) $request['message_id'] === 702);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && str_contains($request['text'], 'KUNLIK HISOBOT'));
+});
+
+test('fresh report reply-keyboard command deletes the incoming and previous active messages', function () {
+    Cache::forget('telegram:active-bot-messages:111222333');
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 900]], 200),
+    ]);
+
+    $handler = app(TelegramBotHandler::class);
+    $handler->handleUpdate([
+        'message' => [
+            'message_id' => 101,
+            'chat' => ['id' => 111222333],
+            'text' => '📊 Hisobotlar',
+        ],
+    ]);
+    $handler->handleUpdate([
+        'message' => [
+            'message_id' => 102,
+            'chat' => ['id' => 111222333],
+            'text' => '📊 Hisobotlar',
+        ],
+    ]);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && (int) $request['message_id'] === 101);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && (int) $request['message_id'] === 102);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && (int) $request['message_id'] === 900);
+    Http::assertSentCount(5);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'sendMessage')
+        && str_contains($request['text'], 'Yo\'nalishni tanlang:'));
+});
+
+test('staff and branch commands preserve the main keyboard and edit the active response', function () {
+    Cache::forget('telegram:active-bot-messages:111222333');
+    $nextMessageId = 900;
+    Http::fake(function ($request) use (&$nextMessageId) {
+        if (str_contains($request->url(), 'sendMessage')) {
+            return Http::response(['ok' => true, 'result' => ['message_id' => $nextMessageId++]], 200);
+        }
+
+        return Http::response(['ok' => true], 200);
+    });
+
+    $handler = app(TelegramBotHandler::class);
+    $handler->handleUpdate([
+        'message' => [
+            'message_id' => 100,
+            'chat' => ['id' => 111222333],
+            'text' => '/start',
+        ],
+    ]);
+
+    foreach ([
+        [101, '👥 Hodimlar'],
+        [102, '🏢 Filiallar'],
+    ] as [$messageId, $text]) {
+        $handler->handleUpdate([
+            'message' => [
+                'message_id' => $messageId,
+                'chat' => ['id' => 111222333],
+                'text' => $text,
+            ],
+        ]);
+    }
+
+    foreach ([100, 101, 102] as $messageId) {
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+            && (int) $request['message_id'] === $messageId);
+    }
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'deleteMessage')
+        && in_array((int) $request['message_id'], [900, 901], true));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && (int) $request['message_id'] === 901
+        && str_contains($request['text'], 'Filiallar'));
+
+    expect(Cache::get('telegram:main-menu-message:111222333'))->toBe(900)
+        ->and(Cache::get('telegram:active-bot-messages:111222333'))->toBe([901]);
+
+    Http::assertSentCount(6);
+});
+
+test('telegram report keeps full service names and escapes dynamic text', function () {
+    $category = Category::create([
+        'name_uz' => 'Maxsus Premium Kuzov & Salon xizmati uzun nom',
+        'name_ru' => 'Premium service',
+        'name_crl' => 'Premium service',
+        'price' => 100000,
+        'is_active' => true,
+    ]);
+
+    Order::create([
+        'plate_number' => '01R444AA',
+        'category_id' => $category->id,
+        'operator_id' => $this->operator->id,
+        'washer_id' => $this->washer->id,
+        'region_id' => $this->region->id,
+        'price' => 100000,
+        'status' => OrderStatus::NEW,
+    ]);
+
+    $today = Carbon::today(config('app.timezone'));
+    $blocks = app(TelegramReportService::class)->buildReportBlocks(
+        $today->copy()->startOfDay(),
+        $today->copy()->endOfDay(),
+        $this->region->id
+    );
+
+    expect(str_contains($blocks[0], '<b>Maxsus Premium Kuzov &amp; Salon xizmati uzun nom</b>'))->toBeTrue()
+        ->and(str_contains($blocks[0], '<pre>'))->toBeFalse();
+});
+
+test('telegram report uses the configured report revenue split and rounding', function () {
+    config()->set('carwash.washer_share_percent', 40);
+
+    Order::create([
+        'plate_number' => '01R555AA',
+        'category_id' => $this->category->id,
+        'operator_id' => $this->operator->id,
+        'washer_id' => $this->washer->id,
+        'region_id' => $this->region->id,
+        'price' => 100001,
+        'status' => OrderStatus::DONE,
+        'finished_at' => Carbon::now(config('app.timezone')),
+    ]);
+
+    $today = Carbon::today(config('app.timezone'));
+    $block = app(TelegramReportService::class)->buildReportBlocks(
+        $today->copy()->startOfDay(),
+        $today->copy()->endOfDay(),
+        $this->region->id
+    )[0];
+
+    expect(str_contains($block, '👷 <b>Hodimlar ulushi (40%):</b> <code>40 000 so\'m</code>'))->toBeTrue()
+        ->and(str_contains($block, '📈 <b>Qolgan foyda:</b> <code>60 001 so\'m</code>'))->toBeTrue();
+});
+
+test('admin inline calendar validates range then edits the calendar into the report', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 30]], 200),
     ]);
@@ -423,7 +900,7 @@ test('admin inline calendar validates range over 31 days and future dates then s
 
     Http::assertNotSent(fn ($r) => str_contains($r->url(), 'deleteMessage'));
 
-    // To'g'ri oraliq tanlanganda kalendar o'chiriladi va hisobot yuboriladi
+    // To'g'ri oraliq tanlanganda kalendar shu xabarning ichida hisobotga aylanadi
     $handler->handleUpdate([
         'callback_query' => [
             'id' => 'cb_valid_range',
@@ -436,9 +913,10 @@ test('admin inline calendar validates range over 31 days and future dates then s
         ],
     ]);
 
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'deleteMessage') && (int) $r['message_id'] === 800);
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
-        && str_contains($r['text'], 'Hisobot: Yunusobod filiali'));
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'editMessageText')
+        && (int) $r['message_id'] === 800
+        && str_contains($r['text'], 'KUNLIK HISOBOT — Yunusobod filiali'));
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), 'sendMessage'));
 });
 
 test('telegram service splits blocks over 4096 chars without cutting a region block', function () {
@@ -453,7 +931,7 @@ test('telegram service splits blocks over 4096 chars without cutting a region bl
         ->and($chunks[1])->toBe($blockB);
 });
 
-test('daily report command sends today report to all active admins with chat_id', function () {
+test('daily report command sends only to active Telegram-authorized admins', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
     ]);
@@ -483,7 +961,8 @@ test('daily report command sends today report to all active admins with chat_id'
 
     Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
         && (string) $r['chat_id'] === '111222333'
-        && str_contains($r['text'], 'Hisobot: Yunusobod filiali'));
+        && $r['parse_mode'] === 'HTML'
+        && str_contains($r['text'], 'KUNLIK HISOBOT — Yunusobod filiali'));
 
     Http::assertNotSent(fn ($r) => str_contains($r->url(), 'sendMessage')
         && (string) $r['chat_id'] === (string) $inactiveAdmin->chat_id);
@@ -495,6 +974,17 @@ test('webhook endpoint rejects requests with invalid secret token', function () 
     ]);
 
     $response->assertForbidden();
+});
+
+test('webhook endpoint rejects requests when the secret is unconfigured or missing', function () {
+    config()->set('telegram.webhook_secret', '');
+    $this->postJson(route('api.telegram.webhook'), ['update_id' => 2], [
+        'X-Telegram-Bot-Api-Secret-Token' => 'some-token',
+    ])->assertForbidden();
+
+    config()->set('telegram.webhook_secret', 'test_webhook_secret');
+    $this->postJson(route('api.telegram.webhook'), ['update_id' => 3])
+        ->assertForbidden();
 });
 
 test('webhook endpoint accepts requests with valid secret token', function () {
