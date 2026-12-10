@@ -1,8 +1,8 @@
 <?php
 
+use App\Http\Middleware\CameraIpWhitelist;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\SetLocale;
-use App\Http\Middleware\VerifyCameraWebhookToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => EnsureUserRole::class,
-            'camera.token' => VerifyCameraWebhookToken::class,
+            'camera.ip' => CameraIpWhitelist::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

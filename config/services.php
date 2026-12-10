@@ -36,7 +36,9 @@ return [
     ],
 
     'camera' => [
-        'webhook_token' => env('CAMERA_WEBHOOK_TOKEN'),
+        'allowed_ips' => array_values(array_filter(array_map('trim', explode(',', env('CAMERA_ALLOWED_IPS', ''))))),
+        'min_confidence' => (int) env('CAMERA_MIN_CONFIDENCE', 70),
+        'dedupe_minutes' => (int) env('CAMERA_DEDUPE_MINUTES', 2),
     ],
 
 ];
