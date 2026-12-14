@@ -14,6 +14,7 @@ return [
     'region_name' => 'Branch Name',
     'region_name_placeholder' => 'e.g.: Sergeli Branch',
     'staff_count' => ':count staff',
+    'camera_ip' => 'Camera IP address',
     'is_active' => 'Branch Active',
     'empty_regions' => 'No branches found',
     'editing' => 'Editing: :name',

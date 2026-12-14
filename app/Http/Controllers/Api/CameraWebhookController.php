@@ -21,29 +21,29 @@ class CameraWebhookController extends Controller
 
     public function handle(CameraWebhookRequest $request): JsonResponse
     {
+        $regionId = (int) $request->attributes->get('camera_region_id');
+
         try {
-            $dto = $this->mapper->map($request->all());
-            $result = $this->carService->registerFromCamera($dto);
-
-            $statusCode = $result['created'] ? Response::HTTP_CREATED : Response::HTTP_OK;
-
-            return response()->json([
-                'status' => 'success',
-                'message' => $result['created']
-                    ? 'Avtomobil muvaffaqiyatli qabul qilindi va ro\'yxatga olindi.'
-                    : 'Avtomobil allaqachon so\'nggi daqiqalarda qayd etilgan (idempotent skip).',
-                'data' => [
-                    'id' => $result['car']->id,
-                    'plate_number' => $result['car']->plate_number,
-                    'detected_at' => $result['car']->detected_at?->toIso8601String(),
-                    'is_new' => $result['created'],
-                ],
-            ], $statusCode);
+            $result = $this->carService->registerFromCamera($this->mapper->map($request->all()), $regionId);
         } catch (Throwable $e) {
+            report($e);
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Serverda xatolik yuz berdi: '.$e->getMessage(),
+                'message' => 'Serverda xatolik yuz berdi.',
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $result['created']
+                ? 'Avtomobil muvaffaqiyatli qabul qilindi.'
+                : 'Avtomobil allaqachon so\'nggi daqiqalarda qayd etilgan (idempotent skip).',
+            'data' => [
+                'plate_number' => $result['plate_number'],
+                'detected_at' => $result['detected_at']->toIso8601String(),
+                'is_new' => $result['created'],
+            ],
+        ], $result['created'] ? Response::HTTP_CREATED : Response::HTTP_OK);
     }
 }

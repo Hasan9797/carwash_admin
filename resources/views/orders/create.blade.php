@@ -75,8 +75,8 @@
                         <template x-for="car in filteredCars" :key="car.id">
                             <button
                                 type="button"
-                                @click="selectedCarId = car.id"
-                                :class="selectedCarId == car.id ? 'border-primary bg-primary-soft ring-2 ring-primary/20' : 'border-border bg-surface hover:border-primary/40'"
+                                @click="selectedPlate = car.plate_number"
+                                :class="selectedPlate === car.plate_number ? 'border-primary bg-primary-soft ring-2 ring-primary/20' : 'border-border bg-surface hover:border-primary/40'"
                                 class="p-3 rounded-lg border text-left transition-all cursor-pointer"
                             >
                                 <div class="flex items-center justify-between mb-1">
@@ -91,23 +91,24 @@
                             {{ __('orders.no_recent_camera_cars') }}
                         </div>
                     </div>
-                    <input type="hidden" name="car_id" :value="selectedCarId">
-                    @error('car_id')
-                        <p class="text-xs text-danger">{{ $message }}</p>
-                    @enderror
                 </div>
 
                 <!-- Usul 2: Qo'lda raqam kiritish -->
                 <div x-show="plateMode === 'manual'" class="space-y-2">
                     <x-input 
                         label="{{ __('orders.car_number_label') }}" 
-                        name="plate_number" 
+                        name="manual_plate" 
                         x-model="manualPlate" 
                         placeholder="01A777AA" 
                         class="uppercase font-mono text-base tracking-wider"
                     />
                     <p class="text-xs text-muted">{{ __('orders.plate_hint') }}</p>
                 </div>
+
+                <input type="hidden" name="plate_number" :value="plateMode === 'camera' ? selectedPlate : manualPlate">
+                @error('plate_number')
+                    <p class="text-xs text-danger">{{ $message }}</p>
+                @enderror
 
                 <hr class="border-border">
 
@@ -197,8 +198,8 @@
     <script>
         function orderCreateForm() {
             return {
-                plateMode: @json(old('plate_mode', $selectedCarId ? 'camera' : ($recentCars->isNotEmpty() ? 'camera' : 'manual'))),
-                selectedCarId: @json(old('car_id', $selectedCarId ?? '')),
+                plateMode: @json(old('plate_mode', $selectedPlate ? 'camera' : ($recentCars->isNotEmpty() ? 'camera' : 'manual'))),
+                selectedPlate: @json(old('plate_mode') === 'camera' ? old('plate_number', '') : ($selectedPlate ?? '')),
                 manualPlate: @json(old('plate_number', '')),
                 selectedCategory: @json(old('category_id', (string)($categories->first()?->id ?? ''))),
                 categoriesPrices: @json($categoriesPrices),

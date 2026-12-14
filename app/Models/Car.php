@@ -7,26 +7,27 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Car extends Model
 {
     use HasFactory;
 
+    /** Davlat raqami faqat lotin harflari va raqamlardan iborat bo'ladi. */
+    public const string PLATE_PATTERN = '/^[A-Z0-9]+$/';
+
     protected $fillable = [
         'plate_number',
+        'region_id',
+        'order_id',
         'camera_id',
-        'image_path',
         'detected_at',
-        'raw_payload',
     ];
 
     protected function casts(): array
     {
         return [
             'detected_at' => 'datetime',
-            'raw_payload' => 'array',
         ];
     }
 
@@ -40,16 +41,11 @@ class Car extends Model
     public static function normalizePlateNumber(string $plate): string
     {
         // Katta harf va bo'shliqlarsiz
-        return strtoupper((string) preg_replace('/\s+/', '', trim($plate)));
+        return mb_strtoupper((string) preg_replace('/\s+/u', '', trim($plate)));
     }
 
-    public function orders(): HasMany
+    public function order(): BelongsTo
     {
-        return $this->hasMany(Order::class);
-    }
-
-    public function latestOrder(): HasOne
-    {
-        return $this->hasOne(Order::class)->latestOfMany();
+        return $this->belongsTo(Order::class);
     }
 }

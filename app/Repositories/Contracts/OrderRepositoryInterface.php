@@ -21,15 +21,15 @@ interface OrderRepositoryInterface
 
     public function updateStatus(int $id, OrderStatus $status): bool;
 
-    public function countTodayWashed(): int;
+    public function countTodayWashed(?int $regionId = null): int;
 
-    public function countAll(): int;
+    public function countAll(?int $regionId = null): int;
 
-    public function countDone(): int;
+    public function countDone(?int $regionId = null): int;
 
-    public function totalAmountDone(): float;
+    public function totalAmountDone(?int $regionId = null): float;
 
-    public function getWeeklyCompletedOrders(): array;
+    public function getWeeklyCompletedOrders(?int $regionId = null): array;
 
     public function reportByCategory(ReportFilterDTO $filter): Collection;
 

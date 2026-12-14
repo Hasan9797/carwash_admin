@@ -8,12 +8,26 @@ use App\Models\Region;
 use App\Repositories\Contracts\RegionRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class RegionService
 {
     public function __construct(
         protected RegionRepositoryInterface $regionRepository,
     ) {}
+
+    /**
+     * Cached until a region is created or deleted, or its camera IP changes.
+     *
+     * @return array<string, int> camera IP => region id
+     */
+    public function regionsGetCameraIps(): array
+    {
+        return Cache::rememberForever(
+            Region::CACHE_KEY_CAMERA_IPS,
+            fn (): array => $this->regionRepository->getCameraIps(),
+        );
+    }
 
     public function listActive(): Collection
     {
@@ -52,6 +66,8 @@ class RegionService
             $payload['name_uz'] = trim((string) $data['name']);
         }
 
+        $payload['camera_ip'] = $data['camera_ip'] ?? null;
+
         return $this->regionRepository->create($payload);
     }
 
@@ -75,6 +91,10 @@ class RegionService
                 : (! empty($data['name']['crl']) ? trim((string) $data['name']['crl']) : null);
         } elseif (isset($data['name'])) {
             $payload['name_uz'] = trim((string) $data['name']);
+        }
+
+        if (array_key_exists('camera_ip', $data)) {
+            $payload['camera_ip'] = $data['camera_ip'];
         }
 
         return $this->regionRepository->update($id, $payload);

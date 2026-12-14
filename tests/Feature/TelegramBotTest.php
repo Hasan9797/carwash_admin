@@ -500,7 +500,6 @@ test('order creation does not send telegram notification to washer', function ()
         operatorId: $this->operator->id,
         washerId: $this->washer->id,
         regionId: $this->region->id,
-        carId: null,
     );
 
     $orderService->create($dto);

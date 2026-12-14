@@ -15,6 +15,7 @@ return new class extends Migration
             $table->string('name_uz');
             $table->string('name_ru')->nullable();
             $table->string('name_crl')->nullable();
+            $table->string('camera_ip', 45)->nullable()->unique();
             $table->boolean('is_active')->default(true);
             $table->timestamps();
         });

@@ -8,119 +8,85 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
-    $this->region = Region::factory()->create(['name_uz' => 'Yunusobod filiali']);
+    $this->region = Region::factory()->create(['camera_ip' => '127.0.0.1']);
     $this->operator = User::factory()->operator()->create(['region_id' => $this->region->id]);
     $this->washer = User::factory()->washer()->create(['region_id' => $this->region->id]);
     $this->category = Category::factory()->create(['price' => 60000]);
+    $this->payload = fn (string $plate): array => [
+        'plate_number' => $plate,
+        'category_id' => $this->category->id,
+        'washer_id' => $this->washer->id,
+    ];
 });
 
-test('manual order creation automatically links matching unordered camera car and updates cars and orders/create', function () {
-    $car = Car::factory()->create([
-        'plate_number' => '10T100TT',
-        'detected_at' => now(),
-    ]);
+test('order creation links the unordered camera car instead of adding a duplicate', function () {
+    $car = Car::factory()->create(['plate_number' => '10T100TT', 'region_id' => $this->region->id, 'detected_at' => now()]);
 
-    // Avvaliga /cars da zakaz berilmagan bo'lib chiqadi va /orders/create da ko'rinadi
-    $this->actingAs($this->operator)->get(route('cars.index'))
-        ->assertOk()
-        ->assertSee('10T100TT')
-        ->assertSee('Zakaz berilmagan')
-        ->assertSee(route('orders.create', ['car_id' => $car->id]), false);
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('10 t 100 tt'))
+        ->assertRedirect(route('orders.index'));
 
-    $this->actingAs($this->operator)->get(route('orders.create'))
-        ->assertOk()
-        ->assertSee('10T100TT');
+    $order = Order::sole();
+    expect($order->plate_number)->toBe('10T100TT')
+        ->and(Car::count())->toBe(1)
+        ->and($car->refresh()->order_id)->toBe($order->id);
 
-    // Operator raqamni qo'lda kiritib zakaz ochadi (bo'shliq va kichik harflar bilan ham)
-    $response = $this->actingAs($this->operator)->post(route('orders.store'), [
-        'plate_mode' => 'manual',
-        'plate_number' => '10 t 100 tt',
-        'category_id' => $this->category->id,
-        'washer_id' => $this->washer->id,
-    ]);
-
-    $response->assertRedirect(route('orders.index'));
-
-    $order = Order::query()->where('plate_number', '10T100TT')->first();
-    expect($order)->not->toBeNull()
-        ->and($order->car_id)->toBe($car->id);
-
-    // /cars da endi "Zakaz berilmagan" va "Zakaz ochish" tugmasi chiqmaydi, zakaz holati ko'rinadi
-    $this->actingAs($this->operator)->get(route('cars.index'))
-        ->assertOk()
-        ->assertDontSee('Zakaz berilmagan')
-        ->assertDontSee(route('orders.create', ['car_id' => $car->id]), false)
-        ->assertSee("#{$order->id}: Yangi");
-
-    // /orders/create dagi "Kameradan o'tgan mashinalar" ro'yxatidan ham yo'qoladi
-    $this->actingAs($this->operator)->get(route('orders.create'))
-        ->assertOk()
-        ->assertDontSee('10T100TT');
+    $this->actingAs($this->operator)->get(route('cars.index'))->assertOk()->assertSee("#{$order->id}: Yangi");
+    $this->actingAs($this->operator)->get(route('orders.create'))->assertOk()->assertDontSee('10T100TT');
 });
 
-test('duplicate active order cannot be created via camera or manual entry for same car or plate', function () {
-    $car = Car::factory()->create([
-        'plate_number' => '01Z555ZZ',
-        'detected_at' => now(),
-    ]);
+test('order creation writes the car when the plate is still only in cache', function () {
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
 
-    // 1-zakaz qo'lda yaratiladi
-    $this->actingAs($this->operator)->post(route('orders.store'), [
-        'plate_mode' => 'manual',
-        'plate_number' => '01Z555ZZ',
-        'category_id' => $this->category->id,
-        'washer_id' => $this->washer->id,
-    ])->assertRedirect(route('orders.index'));
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01A777AA'))
+        ->assertRedirect(route('orders.index'));
+    $this->artisan('cars:flush-pending');
 
-    expect(Order::query()->where('plate_number', '01Z555ZZ')->count())->toBe(1);
-
-    // 2-marta kamera orqali shu car_id bilan urinish rad etiladi
-    $this->actingAs($this->operator)->from(route('orders.create'))->post(route('orders.store'), [
-        'plate_mode' => 'camera',
-        'car_id' => $car->id,
-        'category_id' => $this->category->id,
-        'washer_id' => $this->washer->id,
-    ])->assertSessionHasErrors(['car_id']);
-
-    // 2-marta qo'lda urinish ham rad etiladi
-    $this->actingAs($this->operator)->from(route('orders.create'))->post(route('orders.store'), [
-        'plate_mode' => 'manual',
-        'plate_number' => '01 z 555 zz',
-        'category_id' => $this->category->id,
-        'washer_id' => $this->washer->id,
-    ])->assertSessionHasErrors(['plate_number']);
-
-    expect(Order::query()->where('plate_number', '01Z555ZZ')->count())->toBe(1);
+    expect(Car::sole()->order_id)->toBe(Order::sole()->id);
+    expect(Cache::store('camera')->get('pending_cars'))->toBeNull();
 });
 
-test('new order can be created manually after previous order is done or cancelled', function () {
-    $car = Car::factory()->create([
-        'plate_number' => '01M123MM',
-        'detected_at' => now()->subHour(),
-    ]);
+test('manually entered plate creates a car linked to the order', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01z555zz'));
 
-    $doneOrder = Order::factory()->create([
-        'car_id' => $car->id,
-        'plate_number' => '01M123MM',
-        'region_id' => $this->region->id,
-        'operator_id' => $this->operator->id,
-        'washer_id' => $this->washer->id,
-        'category_id' => $this->category->id,
-        'status' => OrderStatus::DONE,
-    ]);
+    $car = Car::sole();
+    expect($car->plate_number)->toBe('01Z555ZZ')
+        ->and($car->order_id)->toBe(Order::sole()->id)
+        ->and($car->region_id)->toBe($this->region->id);
+});
 
-    // Oldingi zakaz yakunlangani uchun yangi kelgan mashinaga qo'lda zakaz ochish mumkin (eski car_id ga ulanmaydi)
-    $this->actingAs($this->operator)->post(route('orders.store'), [
-        'plate_mode' => 'manual',
-        'plate_number' => '01M123MM',
-        'category_id' => $this->category->id,
-        'washer_id' => $this->washer->id,
-    ])->assertRedirect(route('orders.index'));
+test('second active order for the same plate is rejected', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01Z555ZZ'));
 
-    $orders = Order::query()->where('plate_number', '01M123MM')->orderBy('id')->get();
-    expect($orders)->toHaveCount(2)
-        ->and($orders[0]->id)->toBe($doneOrder->id)
-        ->and($orders[1]->car_id)->toBeNull();
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01 z 555 zz'))
+        ->assertSessionHasErrors(['plate_number']);
+
+    expect(Order::count())->toBe(1)->and(Car::count())->toBe(1);
+});
+
+test('new order for a plate is allowed after the previous one is done', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'));
+    Order::sole()->update(['status' => OrderStatus::DONE]);
+
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'))
+        ->assertSessionHasNoErrors();
+
+    expect(Order::count())->toBe(2)->and(Car::count())->toBe(2);
+});
+
+test('deleting a car leaves the order and its plate number', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'));
+
+    Car::sole()->delete();
+
+    expect(Order::sole()->plate_number)->toBe('01M123MM');
+});
+
+test('plate with symbols is rejected on order creation', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01-A777AA'))
+        ->assertSessionHasErrors(['plate_number']);
+
+    expect(Order::count())->toBe(0);
 });

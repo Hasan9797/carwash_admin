@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\UserRole;
-use App\Repositories\Contracts\CarRepositoryInterface;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Carbon\Carbon;
@@ -22,7 +21,6 @@ class DashboardService
     public function __construct(
         protected OrderRepositoryInterface $orderRepository,
         protected UserRepositoryInterface $userRepository,
-        protected CarRepositoryInterface $carRepository,
         protected ReportService $reportService,
     ) {}
 
@@ -39,27 +37,28 @@ class DashboardService
      *     owner_profit: float
      * }
      */
-    public function getStatistics(): array
+    public function getStatistics(?int $regionId = null): array
     {
         $timezone = (string) config('app.timezone', 'Asia/Tashkent');
         $todayDate = Carbon::today($timezone)->toDateString();
-        $cached = Cache::get(self::CACHE_KEY_STATS);
+        $key = $this->cacheKey(self::CACHE_KEY_STATS, $regionId);
+        $cached = Cache::get($key);
 
         if (is_array($cached) && ($cached['stats_date'] ?? null) !== $todayDate) {
-            Cache::forget(self::CACHE_KEY_STATS);
+            Cache::forget($key);
         }
 
-        return Cache::remember(self::CACHE_KEY_STATS, self::CACHE_TTL_SECONDS, function () use ($todayDate): array {
-            $totalAmountDone = $this->orderRepository->totalAmountDone();
+        return Cache::remember($key, self::CACHE_TTL_SECONDS, function () use ($todayDate, $regionId): array {
+            $totalAmountDone = $this->orderRepository->totalAmountDone($regionId);
             $split = $this->reportService->calculateRevenueSplit($totalAmountDone);
 
             return [
                 'stats_date' => $todayDate,
-                'operators_count' => $this->userRepository->countByRole(UserRole::OPERATOR),
-                'washers_count' => $this->userRepository->countByRole(UserRole::WASHER),
-                'total_orders_count' => $this->orderRepository->countAll(),
-                'done_orders_count' => $this->orderRepository->countDone(),
-                'today_washed_count' => $this->orderRepository->countTodayWashed(),
+                'operators_count' => $this->userRepository->countByRole(UserRole::OPERATOR, $regionId),
+                'washers_count' => $this->userRepository->countByRole(UserRole::WASHER, $regionId),
+                'total_orders_count' => $this->orderRepository->countAll($regionId),
+                'done_orders_count' => $this->orderRepository->countDone($regionId),
+                'today_washed_count' => $this->orderRepository->countTodayWashed($regionId),
                 'total_amount_done' => $totalAmountDone,
                 'washer_share_percent' => $split['washer_share_percent'],
                 'washers_share' => $split['washers_share'],
@@ -71,16 +70,28 @@ class DashboardService
     /**
      * @return array{labels: array<int, string>, values: array<int, int>}
      */
-    public function getWeeklyChartData(): array
+    public function getWeeklyChartData(?int $regionId = null): array
     {
-        return Cache::remember(self::CACHE_KEY_CHART, self::CACHE_TTL_SECONDS, function (): array {
-            return $this->orderRepository->getWeeklyCompletedOrders();
+        $key = $this->cacheKey(self::CACHE_KEY_CHART, $regionId);
+
+        return Cache::remember($key, self::CACHE_TTL_SECONDS, function () use ($regionId): array {
+            return $this->orderRepository->getWeeklyCompletedOrders($regionId);
         });
     }
 
-    public function clearCache(): void
+    /**
+     * Umumiy (admin) kesh va berilgan filial keshini tozalaydi.
+     */
+    public function clearCache(?int $regionId = null): void
     {
-        Cache::forget(self::CACHE_KEY_STATS);
-        Cache::forget(self::CACHE_KEY_CHART);
+        foreach (array_unique([null, $regionId], SORT_REGULAR) as $id) {
+            Cache::forget($this->cacheKey(self::CACHE_KEY_STATS, $id));
+            Cache::forget($this->cacheKey(self::CACHE_KEY_CHART, $id));
+        }
+    }
+
+    private function cacheKey(string $key, ?int $regionId): string
+    {
+        return $regionId === null ? $key : "{$key}:{$regionId}";
     }
 }

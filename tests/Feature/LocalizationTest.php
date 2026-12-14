@@ -63,7 +63,6 @@ test('authenticated user sees Russian UI when locale is set to ru', function () 
     $category = Category::factory()->create(['name' => 'Kuzov yuvish']);
     $car = Car::factory()->create(['plate_number' => '01B999BB']);
     Order::factory()->create([
-        'car_id' => $car->id,
         'category_id' => $category->id,
         'region_id' => $this->region->id,
         'status' => OrderStatus::IN_PROGRESS,
@@ -204,7 +203,6 @@ test('locale can be switched to uz_Cyrl and user sees Uzbek Cyrillic UI', functi
     ]);
     $car = Car::factory()->create(['plate_number' => '01C111CC']);
     Order::factory()->create([
-        'car_id' => $car->id,
         'category_id' => $category->id,
         'region_id' => $this->region->id,
         'status' => OrderStatus::IN_PROGRESS,

@@ -13,7 +13,6 @@ return new class extends Migration
     {
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('car_id')->nullable()->constrained('cars')->nullOnDelete();
             $table->string('plate_number', 32);
             $table->foreignId('category_id')->constrained('categories')->restrictOnDelete();
             $table->foreignId('operator_id')->constrained('users')->restrictOnDelete();

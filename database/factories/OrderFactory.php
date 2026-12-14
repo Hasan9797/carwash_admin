@@ -26,7 +26,6 @@ class OrderFactory extends Factory
         $finishedAt = $status === OrderStatus::DONE ? (clone $startedAt)->modify('+40 minutes') : null;
 
         return [
-            'car_id' => null,
             'plate_number' => '01'.fake()->numerify('###').strtoupper(fake()->lexify('???')),
             'category_id' => $category->id,
             'operator_id' => User::factory()->operator(),

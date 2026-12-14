@@ -14,6 +14,7 @@ return [
     'region_name' => 'Filial nomi',
     'region_name_placeholder' => 'Masalan: Sergeli filiali',
     'staff_count' => ':count ta xodim',
+    'camera_ip' => 'Kamera IP manzili',
     'is_active' => 'Filial faol',
     'empty_regions' => 'Filiallar topilmadi',
     'editing' => 'Tahrirlash: :name',

@@ -57,6 +57,8 @@
                     </div>
                 </div>
 
+                <x-input label="{{ __('regions.camera_ip') }}" name="camera_ip" :value="old('camera_ip', $region->camera_ip)" placeholder="192.168.1.10" />
+
                 <div class="flex items-center gap-2 pt-2">
                     <input type="checkbox" name="is_active" id="is_active" value="1" {{ old('is_active', $region->is_active) ? 'checked' : '' }} class="rounded border-border text-primary focus:ring-primary/20 bg-surface">
                     <label for="is_active" class="text-xs font-medium text-content">{{ __('regions.is_active') }}</label>

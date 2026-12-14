@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Services\DashboardService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -13,10 +14,11 @@ class DashboardController extends Controller
         protected DashboardService $dashboardService,
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $stats = $this->dashboardService->getStatistics();
-        $chartData = $this->dashboardService->getWeeklyChartData();
+        $regionId = $request->user()->scopedRegionId();
+        $stats = $this->dashboardService->getStatistics($regionId);
+        $chartData = $this->dashboardService->getWeeklyChartData($regionId);
 
         return view('dashboard', [
             'stats' => $stats,

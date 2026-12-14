@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
         $yunusobod = Region::firstOrCreate(
             ['name_uz' => 'Yunusobod filiali'],
             [
+                'camera_ip' => '127.0.0.1',
                 'name_ru' => 'Юнусабадский филиал',
                 'name_crl' => 'Юнусобод филиали',
                 'is_active' => true,
@@ -32,6 +33,7 @@ class DatabaseSeeder extends Seeder
         $chilonzor = Region::firstOrCreate(
             ['name_uz' => 'Chilonzor filiali'],
             [
+                'camera_ip' => '192.168.1.1',
                 'name_ru' => 'Чиланзарский филиал',
                 'name_crl' => 'Чилонзор филиали',
                 'is_active' => true,
@@ -185,14 +187,8 @@ class DatabaseSeeder extends Seeder
             $cars->push(Car::firstOrCreate(
                 ['plate_number' => $plate],
                 [
-                    'camera_id' => 'CAM-IN-'.(($index % 3) + 1),
-                    'image_path' => null,
+                    'region_id' => $regions[$index % 2]->id,
                     'detected_at' => Carbon::now()->subMinutes($index * 15),
-                    'raw_payload' => [
-                        'plate_number' => $plate,
-                        'camera_id' => 'CAM-IN-'.(($index % 3) + 1),
-                        'timestamp' => Carbon::now()->subMinutes($index * 15)->toIso8601String(),
-                    ],
                 ]
             ));
         }
@@ -251,8 +247,7 @@ class DatabaseSeeder extends Seeder
                 $finishedAt = (clone $startedAt)->addMinutes(rand(25, 50));
             }
 
-            Order::create([
-                'car_id' => $car?->id,
+            $order = Order::create([
                 'plate_number' => $plateNumber,
                 'category_id' => $category->id,
                 'operator_id' => $operator->id,
@@ -267,6 +262,8 @@ class DatabaseSeeder extends Seeder
                 'created_at' => $createdAt,
                 'updated_at' => $finishedAt ?? $startedAt ?? $createdAt,
             ]);
+
+            $car?->update(['order_id' => $order->id, 'region_id' => $order->region_id]);
         }
     }
 }

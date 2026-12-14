@@ -64,7 +64,6 @@ test('order creation saves washer_name and washer_phone snapshots', function () 
         operatorId: $this->operator->id,
         washerId: $this->washer->id,
         regionId: $this->region->id,
-        carId: null,
     );
 
     $order = $orderService->create($dto);
@@ -109,8 +108,7 @@ test('order list and car detail views render safely with deleted washer', functi
         'detected_at' => now(),
     ]);
 
-    Order::create([
-        'car_id' => $car->id,
+    $order = Order::create([
         'plate_number' => $car->plate_number,
         'category_id' => $this->category->id,
         'operator_id' => $this->operator->id,
@@ -121,6 +119,7 @@ test('order list and car detail views render safely with deleted washer', functi
         'price' => $this->category->price,
         'status' => OrderStatus::DONE,
     ]);
+    $car->update(['order_id' => $order->id]);
 
     $responseOrders = $this->actingAs($this->admin)->get(route('orders.index'));
     $responseOrders->assertOk()

@@ -12,6 +12,5 @@ final readonly class OrderCreateDTO
         public int $operatorId,
         public int $washerId,
         public int $regionId,
-        public ?int $carId = null,
     ) {}
 }

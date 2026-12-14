@@ -7,16 +7,35 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Region extends Model
 {
     use HasFactory;
+
+    public const string CACHE_KEY_CAMERA_IPS = 'region_camera_ips';
+
+    protected static function booted(): void
+    {
+        $clearCameraIps = static function (): void {
+            Cache::forget(self::CACHE_KEY_CAMERA_IPS);
+        };
+
+        static::created($clearCameraIps);
+        static::deleted($clearCameraIps);
+        static::updated(static function (self $region) use ($clearCameraIps): void {
+            if ($region->wasChanged('camera_ip')) {
+                $clearCameraIps();
+            }
+        });
+    }
 
     protected $fillable = [
         'name',
         'name_uz',
         'name_ru',
         'name_crl',
+        'camera_ip',
         'is_active',
     ];
 

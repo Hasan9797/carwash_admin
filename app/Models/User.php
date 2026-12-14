@@ -123,6 +123,14 @@ class User extends Authenticatable
         Cache::forget(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
     }
 
+    /**
+     * Foydalanuvchi ko'ra oladigan filial: null - hammasi (admin), 0 - hech qaysi.
+     */
+    public function scopedRegionId(): ?int
+    {
+        return $this->isOperator() ? (int) $this->region_id : null;
+    }
+
     public function region(): BelongsTo
     {
         return $this->belongsTo(Region::class);

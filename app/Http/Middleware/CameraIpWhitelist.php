@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Services\RegionService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Symfony\Component\HttpFoundation\IpUtils;
 
 class CameraIpWhitelist
 {
+    public function __construct(
+        protected RegionService $regionService,
+    ) {}
+
     public function handle(Request $request, Closure $next)
     {
-        $allowed = config('services.camera.allowed_ips', []);
+        $regionId = $this->regionService->regionsGetCameraIps()[(string) $request->ip()] ?? null;
 
-        if (!IpUtils::checkIp($request->ip(), $allowed)) {
-            Log::warning('camera.ip.denied', ['ip' => $request->ip()]);
+        if ($regionId === null) {
+            Log::channel('camera')->warning('camera.ip.denied', ['ip' => $request->ip()]);
             abort(403);
         }
+
+        $request->attributes->set('camera_region_id', (int) $regionId);
 
         return $next($request);
     }

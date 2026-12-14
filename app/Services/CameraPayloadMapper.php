@@ -32,12 +32,6 @@ class CameraPayloadMapper
             ?? $payload['device_id']
             ?? null;
 
-        $image = $payload['image']
-            ?? $payload['image_url']
-            ?? $payload['photo']
-            ?? $payload['base64_image']
-            ?? null;
-
         $rawTimestamp = $payload['detected_at']
             ?? $payload['timestamp']
             ?? $payload['time']
@@ -57,9 +51,7 @@ class CameraPayloadMapper
         return new CarWebhookDTO(
             plateNumber: trim($plate),
             cameraId: ! empty($cameraId) ? (string) $cameraId : null,
-            image: ! empty($image) ? (string) $image : null,
             detectedAt: $detectedAt,
-            rawPayload: $payload,
         );
     }
 }

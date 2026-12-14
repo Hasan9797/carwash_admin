@@ -27,5 +27,5 @@ interface UserRepositoryInterface
 
     public function delete(int $id): bool;
 
-    public function countByRole(UserRole $role): int;
+    public function countByRole(UserRole $role, ?int $regionId = null): int;
 }

@@ -158,8 +158,11 @@ class UserRepository implements UserRepositoryInterface
         return $user ? (bool) $user->delete() : false;
     }
 
-    public function countByRole(UserRole $role): int
+    public function countByRole(UserRole $role, ?int $regionId = null): int
     {
-        return User::query()->where('role', $role->value)->count();
+        return User::query()
+            ->where('role', $role->value)
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
+            ->count();
     }
 }

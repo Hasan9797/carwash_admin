@@ -53,11 +53,13 @@ Route::middleware(['auth', 'role:admin,operator'])->group(function () {
         Route::get('/category', [ReportController::class, 'category'])->name('category');
         Route::get('/category/export', [ReportController::class, 'exportCategory'])->name('category.export');
 
-        Route::get('/region', [ReportController::class, 'region'])->name('region');
-        Route::get('/region/export', [ReportController::class, 'exportRegion'])->name('region.export');
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/region', [ReportController::class, 'region'])->name('region');
+            Route::get('/region/export', [ReportController::class, 'exportRegion'])->name('region.export');
 
-        Route::get('/operator', [ReportController::class, 'operator'])->name('operator');
-        Route::get('/operator/export', [ReportController::class, 'exportOperator'])->name('operator.export');
+            Route::get('/operator', [ReportController::class, 'operator'])->name('operator');
+            Route::get('/operator/export', [ReportController::class, 'exportOperator'])->name('operator.export');
+        });
 
         Route::get('/washer', [ReportController::class, 'washer'])->name('washer');
         Route::get('/washer/export', [ReportController::class, 'exportWasher'])->name('washer.export');

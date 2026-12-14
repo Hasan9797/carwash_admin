@@ -14,6 +14,7 @@ return [
     'region_name' => 'Название филиала',
     'region_name_placeholder' => 'Например: Сергелийский филиал',
     'staff_count' => ':count сотр.',
+    'camera_ip' => 'IP-адрес камеры',
     'is_active' => 'Филиал активен',
     'empty_regions' => 'Филиалы не найдены',
     'editing' => 'Редактирование: :name',

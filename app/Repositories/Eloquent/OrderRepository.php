@@ -19,10 +19,10 @@ class OrderRepository implements OrderRepositoryInterface
     public function paginate(OrderFilterDTO $filter): LengthAwarePaginator
     {
         return Order::query()
-            ->with(['category', 'operator', 'washer', 'region', 'car'])
+            ->with(['category', 'operator', 'washer', 'region'])
             ->when(! empty($filter->search), function ($q) use ($filter) {
                 $term = trim((string) $filter->search);
-                $q->where('plate_number', 'like', "%{$term}%");
+                $q->whereLike('plate_number', "%{$term}%");
             })
             ->when($filter->status !== null, fn ($q) => $q->where('status', $filter->status->value))
             ->when(! empty($filter->dateFrom), fn ($q) => $q->whereDate('created_at', '>=', $filter->dateFrom))
@@ -38,7 +38,7 @@ class OrderRepository implements OrderRepositoryInterface
     public function findById(int $id): ?Order
     {
         return Order::query()
-            ->with(['category', 'operator', 'washer', 'region', 'car'])
+            ->with(['category', 'operator', 'washer', 'region'])
             ->find($id);
     }
 
@@ -68,42 +68,46 @@ class OrderRepository implements OrderRepositoryInterface
         return (bool) $order->update($updates);
     }
 
-    public function countTodayWashed(): int
+    public function countTodayWashed(?int $regionId = null): int
     {
         [$start, $end] = $this->todayBounds();
 
         return Order::query()
             ->where('status', OrderStatus::DONE->value)
             ->whereBetween('finished_at', [$start, $end])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->count();
     }
 
-    public function countAll(): int
+    public function countAll(?int $regionId = null): int
     {
         [$start, $end] = $this->todayBounds();
 
         return Order::query()
             ->whereBetween('created_at', [$start, $end])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->count();
     }
 
-    public function countDone(): int
+    public function countDone(?int $regionId = null): int
     {
         [$start, $end] = $this->todayBounds();
 
         return Order::query()
             ->where('status', OrderStatus::DONE->value)
             ->whereBetween('created_at', [$start, $end])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->count();
     }
 
-    public function totalAmountDone(): float
+    public function totalAmountDone(?int $regionId = null): float
     {
         [$start, $end] = $this->todayBounds();
 
         return (float) Order::query()
             ->where('status', OrderStatus::DONE->value)
             ->whereBetween('created_at', [$start, $end])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->sum('price');
     }
 
@@ -118,7 +122,7 @@ class OrderRepository implements OrderRepositoryInterface
         return [$today->copy()->startOfDay(), $today->copy()->endOfDay()];
     }
 
-    public function getWeeklyCompletedOrders(): array
+    public function getWeeklyCompletedOrders(?int $regionId = null): array
     {
         $startDate = Carbon::today()->subDays(6)->startOfDay();
         $endDate = Carbon::today()->endOfDay();
@@ -127,6 +131,7 @@ class OrderRepository implements OrderRepositoryInterface
             ->selectRaw('DATE(finished_at) as wash_date, COUNT(*) as count')
             ->where('status', OrderStatus::DONE->value)
             ->whereBetween('finished_at', [$startDate, $endDate])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->groupBy('wash_date')
             ->pluck('count', 'wash_date')
             ->all();
@@ -293,7 +298,7 @@ class OrderRepository implements OrderRepositoryInterface
             }
             $query->where('orders.created_at', '<=', $to);
         }
-        if (! empty($filter->regionId)) {
+        if ($filter->regionId !== null) {
             $query->where('orders.region_id', $filter->regionId);
         }
     }

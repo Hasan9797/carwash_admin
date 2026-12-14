@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
+use App\Http\Controllers\Concerns\NormalizesPlateSearch;
 use App\Models\Order;
 use App\Services\CarService;
 use Illuminate\Http\Request;
@@ -12,16 +13,20 @@ use Illuminate\View\View;
 
 class CarController extends Controller
 {
+    use NormalizesPlateSearch;
+
     public function __construct(
         protected CarService $carService,
     ) {}
 
     public function index(Request $request): View
     {
-        $search = $request->input('search');
-        $cars = $this->carService->paginate($search, 15);
+        $search = $this->normalizePlateSearch($request);
+        $regionId = $request->user()->scopedRegionId();
+        $cars = $this->carService->paginate($search, 15, $regionId);
         $activeOrdersByPlate = Order::query()
             ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->orderByDesc('id')
             ->get()
             ->unique('plate_number')
@@ -34,10 +39,11 @@ class CarController extends Controller
         ]);
     }
 
-    public function show(int $id): View
+    public function show(Request $request, int $id): View
     {
         $car = $this->carService->getById($id);
-        if (! $car) {
+        $regionId = $request->user()->scopedRegionId();
+        if (! $car || ($regionId !== null && $car->region_id !== $regionId)) {
             abort(404, 'Avtomobil topilmadi.');
         }
 

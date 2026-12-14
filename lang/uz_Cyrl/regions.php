@@ -14,6 +14,7 @@ return [
     'region_name' => 'Филиал номи',
     'region_name_placeholder' => 'Масалан: Сергели филиали',
     'staff_count' => ':count та ходим',
+    'camera_ip' => 'Камера IP манзили',
     'is_active' => 'Филиал фаол',
     'empty_regions' => 'Филиаллар топилмади',
     'editing' => 'Таҳрирлаш: :name',

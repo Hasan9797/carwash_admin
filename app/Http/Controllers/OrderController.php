@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\DTO\OrderFilterDTO;
 use App\Enums\OrderStatus;
+use App\Http\Controllers\Concerns\NormalizesPlateSearch;
 use App\Http\Requests\OrderCreateRequest;
 use App\Http\Requests\OrderStatusUpdateRequest;
 use App\Models\Car;
@@ -23,6 +24,8 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
+    use NormalizesPlateSearch;
+
     public function __construct(
         protected OrderService $orderService,
         protected CategoryService $categoryService,
@@ -51,7 +54,7 @@ class OrderController extends Controller
         $forceEmpty = $isOperator && empty($actor->region_id);
 
         $filter = new OrderFilterDTO(
-            search: $request->input('search'),
+            search: $this->normalizePlateSearch($request),
             status: $status,
             dateFrom: $request->input('date_from'),
             dateTo: $request->input('date_to'),
@@ -82,7 +85,7 @@ class OrderController extends Controller
     public function create(Request $request): View
     {
         $creator = $this->currentActor($request);
-        if (!$creator?->isOperator()) {
+        if (! $creator?->isOperator()) {
             abort(403, 'Faqat operatorlar zakas yaratishi mumkin.');
         }
 
@@ -90,25 +93,29 @@ class OrderController extends Controller
         $washers = $creator?->region_id
             ? $this->userService->getActiveWashers((int) $creator->region_id)
             : new Collection;
-        $recentCars = $this->carService->getRecentUnordered(20);
+        $recentCars = $this->carService->getRecentUnordered((int) $creator->region_id, 20);
 
-        $selectedCarId = $request->query('car_id');
-        if ($selectedCarId) {
-            $selectedCar = Car::query()->find((int) $selectedCarId);
+        $selectedPlate = null;
+        if ($request->filled('car_id')) {
+            $selectedCar = Car::query()
+                ->where('region_id', (int) $creator->region_id)
+                ->whereNull('order_id')
+                ->find((int) $request->query('car_id'));
             $hasActiveForPlate = $selectedCar && Order::query()
                 ->where('plate_number', $selectedCar->plate_number)
                 ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
                 ->exists();
 
-            if (! $selectedCar || $selectedCar->orders()->exists() || $hasActiveForPlate) {
-                $selectedCarId = null;
-            } elseif (! $recentCars->contains('id', $selectedCar->id)) {
-                $recentCars->prepend($selectedCar);
+            if ($selectedCar && ! $hasActiveForPlate) {
+                $selectedPlate = $selectedCar->plate_number;
+                if (! $recentCars->contains('plate_number', $selectedPlate)) {
+                    $recentCars->prepend($selectedCar);
+                }
             }
         }
 
-        $categoriesPrices = $categories->pluck('price', 'id')->map(fn($p) => (float) $p)->all();
-        $recentCarsData = $recentCars->map(fn($car) => [
+        $categoriesPrices = $categories->pluck('price', 'id')->map(fn ($p) => (float) $p)->all();
+        $recentCarsData = $recentCars->map(fn ($car) => [
             'id' => $car->id,
             'plate_number' => $car->plate_number,
             'camera_id' => $car->camera_id ?? 'Kamera',
@@ -122,7 +129,7 @@ class OrderController extends Controller
             'recentCarsData' => $recentCarsData,
             'categoriesPrices' => $categoriesPrices,
             'operatorRegion' => $creator?->region,
-            'selectedCarId' => $selectedCarId,
+            'selectedPlate' => $selectedPlate,
         ]);
     }
 
@@ -142,18 +149,18 @@ class OrderController extends Controller
     public function updateStatus(OrderStatusUpdateRequest $request, int $id): RedirectResponse
     {
         $actor = $this->currentActor($request);
-        if (!$actor?->isOperator()) {
+        if (! $actor?->isOperator()) {
             abort(403, "Faqat operatorlar zakas holatini o'zgartirishi mumkin.");
         }
 
         $order = $this->orderService->getById($id);
-        if ($order && (!$actor->region_id || $order->region_id !== $actor->region_id)) {
+        if ($order && (! $actor->region_id || $order->region_id !== $actor->region_id)) {
             abort(403, "Operator faqat o'z filialidagi zakaslar holatini o'zgartirishi mumkin.");
         }
 
         $updated = $this->orderService->updateStatus($id, $request->getStatus());
 
-        if (!$updated) {
+        if (! $updated) {
             return back()->with('error', __('common.order_status_failed'));
         }
 

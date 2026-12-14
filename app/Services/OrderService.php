@@ -24,6 +24,8 @@ class OrderService
         protected CategoryRepositoryInterface $categoryRepository,
         protected DashboardService $dashboardService,
         protected UserRepositoryInterface $userRepository,
+        protected CarService $carService,
+        protected PendingCarStore $pendingCars,
     ) {}
 
     public function paginate(OrderFilterDTO $filter): LengthAwarePaginator
@@ -46,53 +48,42 @@ class OrderService
         $normalizedPlate = Car::normalizePlateNumber($dto->plateNumber);
         $washer = $this->userRepository->findById($dto->washerId);
 
-        $order = DB::transaction(function () use ($dto, $category, $washer, $normalizedPlate) {
-            $carId = $dto->carId;
-
-            if ($carId !== null) {
-                if (Order::query()->where('car_id', $carId)->exists()) {
-                    throw new InvalidArgumentException("Ushbu kamera yozuvi bo'yicha allaqachon zakaz ochilgan.");
-                }
-            } else {
-                $matchedCarId = Car::query()
+        // Lock: cron yoki boshqa operator shu mashinani bir vaqtda yozib qo'ymasligi uchun
+        return $this->pendingCars->withLock(function () use ($dto, $category, $washer, $normalizedPlate): Order {
+            $order = DB::transaction(function () use ($dto, $category, $washer, $normalizedPlate): Order {
+                $hasActiveOrder = Order::query()
                     ->where('plate_number', $normalizedPlate)
-                    ->whereDoesntHave('orders')
-                    ->orderByDesc('detected_at')
-                    ->orderByDesc('id')
-                    ->value('id');
-                $carId = $matchedCarId ? (int) $matchedCarId : null;
-            }
+                    ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
+                    ->exists();
 
-            $hasActiveOrder = Order::query()
-                ->where('plate_number', $normalizedPlate)
-                ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-                ->exists();
+                if ($hasActiveOrder) {
+                    throw new InvalidArgumentException("Ushbu avtomobil ({$normalizedPlate}) uchun allaqachon faol zakaz mavjud.");
+                }
 
-            if ($hasActiveOrder) {
-                throw new InvalidArgumentException("Ushbu avtomobil ({$normalizedPlate}) uchun allaqachon faol zakaz mavjud.");
-            }
+                $order = $this->orderRepository->create([
+                    'plate_number' => $normalizedPlate,
+                    'category_id' => $category->id,
+                    'operator_id' => $dto->operatorId,
+                    'washer_id' => $dto->washerId,
+                    'washer_name' => $washer?->name,
+                    'washer_phone' => $washer?->phone,
+                    'region_id' => $dto->regionId,
+                    'price' => $category->price,
+                    'status' => OrderStatus::NEW,
+                    'started_at' => null,
+                    'finished_at' => null,
+                ]);
 
-            $order = $this->orderRepository->create([
-                'car_id' => $carId,
-                'plate_number' => $normalizedPlate,
-                'category_id' => $category->id,
-                'operator_id' => $dto->operatorId,
-                'washer_id' => $dto->washerId,
-                'washer_name' => $washer?->name,
-                'washer_phone' => $washer?->phone,
-                'region_id' => $dto->regionId,
-                'price' => $category->price,
-                'status' => OrderStatus::NEW,
-                'started_at' => null,
-                'finished_at' => null,
-            ]);
+                $this->carService->attachToOrder($order);
 
-            $this->dashboardService->clearCache();
+                return $order;
+            });
+
+            $this->carService->forgetPending($order->plate_number, $order->region_id);
+            $this->dashboardService->clearCache($order->region_id);
 
             return $order;
         });
-
-        return $order;
     }
 
     public function updateStatus(int $id, OrderStatus $status): bool
@@ -112,10 +103,10 @@ class OrderService
             return false;
         }
 
-        return DB::transaction(function () use ($id, $status) {
+        return DB::transaction(function () use ($id, $status, $order) {
             $updated = $this->orderRepository->updateStatus($id, $status);
             if ($updated) {
-                $this->dashboardService->clearCache();
+                $this->dashboardService->clearCache($order->region_id);
             }
 
             return $updated;

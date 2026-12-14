@@ -15,7 +15,6 @@ class Order extends Model
     use HasFactory;
 
     protected $fillable = [
-        'car_id',
         'plate_number',
         'category_id',
         'operator_id',
@@ -64,11 +63,6 @@ class Order extends Model
             get: fn (mixed $value): ?string => $value === null ? null : normalize_phone($value),
             set: fn (mixed $value): ?string => normalize_phone($value),
         );
-    }
-
-    public function car(): BelongsTo
-    {
-        return $this->belongsTo(Car::class);
     }
 
     public function category(): BelongsTo

@@ -13,10 +13,11 @@ return new class extends Migration
         Schema::create('cars', function (Blueprint $table) {
             $table->id();
             $table->string('plate_number', 32)->index();
+            // FK ataylab qo'yilmagan: cars o'chirilishi mumkin bo'lgan yordamchi ma'lumot
+            $table->unsignedBigInteger('region_id')->nullable()->index();
+            $table->unsignedBigInteger('order_id')->nullable()->index();
             $table->string('camera_id', 64)->nullable();
-            $table->string('image_path')->nullable();
             $table->timestamp('detected_at')->useCurrent()->index();
-            $table->json('raw_payload')->nullable();
             $table->timestamps();
 
             $table->index(['plate_number', 'detected_at']);

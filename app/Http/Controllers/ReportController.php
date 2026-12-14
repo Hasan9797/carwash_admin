@@ -128,7 +128,9 @@ class ReportController extends Controller
         return new ReportFilterDTO(
             dateFrom: $request->filled('date_from') ? trim((string) $request->input('date_from')) : $today,
             dateTo: $request->filled('date_to') ? trim((string) $request->input('date_to')) : $today,
-            regionId: $request->filled('region_id') ? (int) $request->input('region_id') : null,
+            // Operator faqat o'z filialini ko'radi, so'rovdagi region_id e'tiborga olinmaydi
+            regionId: $request->user()->scopedRegionId()
+                ?? ($request->filled('region_id') ? (int) $request->input('region_id') : null),
         );
     }
 }

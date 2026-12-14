@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class RegionRequest extends FormRequest
 {
@@ -37,6 +38,7 @@ class RegionRequest extends FormRequest
             'name_crl' => ['nullable', 'string', 'max:255'],
             'name_uz_Cyrl' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
+            'camera_ip' => ['nullable', 'ip', Rule::unique('regions', 'camera_ip')->ignore($this->route('region'))],
         ];
 
         if ($this->has('name_uz')) {

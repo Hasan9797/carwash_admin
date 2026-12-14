@@ -69,4 +69,12 @@ class RegionRepository implements RegionRepositoryInterface
     {
         return Region::query()->count();
     }
+
+    public function getCameraIps(): array
+    {
+        return Region::query()
+            ->whereNotNull('camera_ip')
+            ->pluck('id', 'camera_ip')
+            ->all();
+    }
 }

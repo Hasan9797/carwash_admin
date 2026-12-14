@@ -12,12 +12,14 @@
         <a href="{{ route('reports.category') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.category') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
             {{ __('reports.tabs_services') }}
         </a>
-        <a href="{{ route('reports.region') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.region') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
-            {{ __('reports.tabs_regions') }}
-        </a>
-        <a href="{{ route('reports.operator') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.operator') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
-            {{ __('reports.tabs_operators') }}
-        </a>
+        @if(auth()->user()->isAdmin())
+            <a href="{{ route('reports.region') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.region') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
+                {{ __('reports.tabs_regions') }}
+            </a>
+            <a href="{{ route('reports.operator') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.operator') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
+                {{ __('reports.tabs_operators') }}
+            </a>
+        @endif
         <a href="{{ route('reports.washer') }}" class="px-4 py-2 rounded-lg text-sm font-semibold {{ request()->routeIs('reports.washer') ? 'bg-primary text-primary-contrast' : 'text-muted hover:bg-surface-2 hover:text-content' }}">
             {{ __('reports.tabs_washers') }}
         </a>
@@ -42,6 +44,7 @@
                     placeholder="Sanani tanlang"
                 />
             </div>
+            @if(! auth()->user()->isOperator())
             <div>
                 <x-filter-select
                     name="region_id"
@@ -50,8 +53,14 @@
                     :selected="$filter->regionId"
                 />
             </div>
+            @endif
             <div class="flex items-center gap-2">
-                <x-button type="submit" variant="secondary" class="w-full">{{ __('common.filter') }}</x-button>
+                <x-button type="submit" variant="secondary" class="w-full gap-2 whitespace-nowrap">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <span>{{ __('common.filter') }}</span>
+                </x-button>
                 <a href="{{ route('reports.region.export', array_filter(['date_from' => $filter->dateFrom, 'date_to' => $filter->dateTo, 'region_id' => $filter->regionId])) }}" class="inline-flex">
                     <x-button type="button" variant="success" class="gap-1.5 whitespace-nowrap">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -79,7 +79,6 @@ test('category report title selects localized column at database query level', f
 
     $car = Car::factory()->create();
     Order::factory()->create([
-        'car_id' => $car->id,
         'category_id' => $category->id,
         'region_id' => $this->region->id,
         'operator_id' => $this->admin->id,

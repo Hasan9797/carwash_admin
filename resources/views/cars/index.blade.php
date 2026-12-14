@@ -17,7 +17,7 @@
     <x-card>
         <form method="GET" action="{{ route('cars.index') }}" class="flex items-center gap-3">
             <div class="flex-1">
-                <x-input name="search" placeholder="{{ __('cars.search_placeholder') }}" value="{{ request('search') }}" />
+                <x-plate-input name="search" placeholder="{{ __('cars.search_placeholder') }}" value="{{ request('search') }}" />
             </div>
             <x-button type="submit" variant="secondary">{{ __('common.search') }}</x-button>
             @if(request('search'))
@@ -36,7 +36,6 @@
                 <th class="px-4 py-3">ID</th>
                 <th class="px-4 py-3">{{ __('cars.plate_number') }}</th>
                 <th class="px-4 py-3">{{ __('cars.camera_id') }}</th>
-                <th class="px-4 py-3">{{ __('cars.image') }}</th>
                 <th class="px-4 py-3">{{ __('cars.detected_at') }}</th>
                 <th class="px-4 py-3">{{ __('cars.order_status') }}</th>
                 <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
@@ -44,7 +43,7 @@
 
             @foreach($cars as $car)
                 @php
-                    $displayOrder = $car->latestOrder ?? ($activeOrdersByPlate[$car->plate_number] ?? null);
+                    $displayOrder = $car->order ?? ($activeOrdersByPlate[$car->plate_number] ?? null);
                 @endphp
                 <tr class="hover:bg-table-hover transition-colors">
                     <td class="px-4 py-3 text-xs text-muted">#{{ $car->id }}</td>
@@ -54,15 +53,6 @@
                         </span>
                     </td>
                     <td class="px-4 py-3 text-xs font-mono text-muted">{{ $car->camera_id ?? __('cars.unknown') }}</td>
-                    <td class="px-4 py-3 text-xs text-muted">
-                        @if($car->image_path)
-                            <a href="{{ asset('storage/' . $car->image_path) }}" target="_blank" class="text-primary hover:underline">
-                                {{ __('cars.view_image') }}
-                            </a>
-                        @else
-                            <span class="text-muted/60">{{ __('cars.no_image') }}</span>
-                        @endif
-                    </td>
                     <td class="px-4 py-3 text-xs text-muted">
                         {{ $car->detected_at ? format_datetime($car->detected_at) : '—' }}
                     </td>

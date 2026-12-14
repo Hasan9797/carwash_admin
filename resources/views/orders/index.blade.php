@@ -50,8 +50,8 @@
                 ->all();
         @endphp
         <form method="GET" action="{{ route('orders.index') }}" class="space-y-3">
-            <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
-                <div class="min-w-0 sm:col-span-1 lg:flex-1">
+            <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 {{ $canFilterRegion ? 'lg:grid-cols-4' : 'lg:grid-cols-3' }}">
+                <div class="min-w-0">
                     <x-date-range-picker
                         name-from="date_from"
                         name-to="date_to"
@@ -60,8 +60,8 @@
                         placeholder="Sanani tanlang"
                     />
                 </div>
-                <div class="relative min-w-0 sm:col-span-1 lg:flex-1">
-                    <x-input
+                <div class="relative min-w-0">
+                    <x-plate-input
                         name="search"
                         placeholder="{{ __('orders.search_placeholder') }}"
                         value="{{ request('search') }}"
@@ -75,7 +75,7 @@
                         </a>
                     @endif
                 </div>
-                <x-button type="submit" variant="secondary" class="h-[38px] w-full gap-2 whitespace-nowrap sm:col-span-2 lg:w-auto lg:shrink-0">
+                <x-button type="submit" variant="secondary" class="h-[38px] w-full gap-2 whitespace-nowrap sm:col-span-2 {{ $canFilterRegion ? '' : 'lg:col-span-1' }}">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
@@ -126,13 +126,6 @@
                             <span class="inline-flex items-center font-mono font-bold tracking-wider px-2 py-0.5 rounded bg-surface-2 text-content text-xs border border-border shadow-2xs">
                                 {{ $order->plate_number }}
                             </span>
-                            @if($order->car_id)
-                                <span class="text-xs text-primary" title="{{ __('cars.camera_info') }}">
-                                    <svg class="w-4 h-4 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                    </svg>
-                                </span>
-                            @endif
                         </div>
                     </td>
                     <td class="px-4 py-3 font-medium text-content">{{ $order->category->name }}</td>

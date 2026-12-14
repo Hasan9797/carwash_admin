@@ -23,4 +23,9 @@ interface RegionRepositoryInterface
     public function delete(int $id): bool;
 
     public function count(): int;
+
+    /**
+     * @return array<string, int> camera IP => region id
+     */
+    public function getCameraIps(): array;
 }

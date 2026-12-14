@@ -30,6 +30,7 @@
                 <th class="px-4 py-3">ID</th>
                 <th class="px-4 py-3">{{ __('regions.region_name') }}</th>
                 <th class="px-4 py-3">{{ __('reports.washer_name') ?? 'Xodimlar' }}</th>
+                <th class="px-4 py-3">{{ __('regions.camera_ip') }}</th>
                 <th class="px-4 py-3">{{ __('common.status') }}</th>
                 <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
             </x-slot>
@@ -39,6 +40,7 @@
                     <td class="px-4 py-3 text-xs text-muted">#{{ $reg->id }}</td>
                     <td class="px-4 py-3 font-semibold text-content">{{ $reg->name }}</td>
                     <td class="px-4 py-3 text-xs text-muted">{{ __('regions.staff_count', ['count' => $reg->users_count ?? 0]) }}</td>
+                    <td class="px-4 py-3 text-xs font-mono text-muted">{{ $reg->camera_ip ?? '—' }}</td>
                     <td class="px-4 py-3">
                         <span class="inline-flex items-center gap-1.5 text-xs font-medium {{ $reg->is_active ? 'text-success' : 'text-muted' }}">
                             <span class="w-1.5 h-1.5 rounded-full {{ $reg->is_active ? 'bg-success' : 'bg-muted/40' }}"></span>

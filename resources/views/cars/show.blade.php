@@ -16,7 +16,7 @@
                 <span class="text-xs text-muted">{{ __('cars.camera_id') }}: {{ $car->camera_id ?? __('cars.unknown') }}</span>
             </div>
             <div class="flex items-center gap-2">
-                @if(auth()->user()?->isOperator() && $car->orders->isEmpty() && !($hasActiveOrderForPlate ?? false))
+                @if(auth()->user()?->isOperator() && !$car->order && !($hasActiveOrderForPlate ?? false))
                     <a href="{{ route('orders.create', ['car_id' => $car->id]) }}">
                         <x-button variant="primary" size="sm">{{ __('cars.open_order') }}</x-button>
                     </a>
@@ -27,7 +27,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
             <!-- Asosiy ma'lumotlar -->
             <x-card :title="__('cars.camera_info')">
                 <dl class="divide-y divide-border text-sm">
@@ -53,16 +53,11 @@
                     </div>
                 </dl>
             </x-card>
-
-            <!-- Kamera Raw Payload -->
-            <x-card title="Raw Payload (JSON)">
-                <pre class="bg-surface-2 text-content border border-border p-4 rounded-lg text-xs font-mono overflow-x-auto max-h-64">{{ json_encode($car->raw_payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-            </x-card>
         </div>
 
         <!-- Ushbu avtomobil zakazlari tarixi -->
         <x-card :title="__('cars.order_history')" class="p-0">
-            <x-table :empty="$car->orders->isEmpty()" :emptyText="__('cars.empty_orders')">
+            <x-table :empty="! $car->order" :emptyText="__('cars.empty_orders')">
                 <x-slot name="head">
                     <th class="px-4 py-3">ID</th>
                     <th class="px-4 py-3">{{ __('orders.service_type') }}</th>
@@ -73,7 +68,7 @@
                     <th class="px-4 py-3">{{ __('common.date') }}</th>
                 </x-slot>
 
-                @foreach($car->orders as $ord)
+                @foreach(array_filter([$car->order]) as $ord)
                     <tr class="hover:bg-table-hover transition-colors">
                         <td class="px-4 py-3 text-xs font-semibold text-muted">#{{ $ord->id }}</td>
                         <td class="px-4 py-3 font-medium text-content">{{ $ord->category->name }}</td>
