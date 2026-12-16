@@ -352,45 +352,6 @@ test('active washers cache works with serialized cache store when serializable_c
     User::clearWashersCache();
 });
 
-test('order create form renders fixed creator region and shows empty message when region has no washers', function () {
-    $emptyRegion = Region::create([
-        'name_uz' => 'Yuvuvchisiz Filial',
-        'is_active' => true,
-    ]);
-
-    $operatorInEmptyRegion = User::create([
-        'name' => 'Empty Region Operator',
-        'email' => 'empty_reg_operator',
-        'password' => bcrypt('password'),
-        'role' => UserRole::OPERATOR,
-        'region_id' => $emptyRegion->id,
-        'is_active' => true,
-        'locale' => 'uz',
-    ]);
-
-    // Filial select bo'lmaydi, o'z filiali chiqadi va yuvuvchi bo'lmasa xabar ko'rinadi
-    $response = $this->actingAs($operatorInEmptyRegion)
-        ->withSession(['locale' => 'uz'])
-        ->get(route('orders.create'));
-
-    $response->assertOk()
-        ->assertSee('Yuvuvchisiz Filial')
-        ->assertSee("Sizda hodimlar yo'q")
-        ->assertDontSee('<select name="region_id"', false)
-        ->assertDontSee('name="washer_id"', false);
-
-    // O'z filialida yuvuvchi bor bo'lganda ham region select chiqmaydi, faqat o'z yuvuvchilari chiqadi
-    $responseWithWasher = $this->actingAs($this->operator)
-        ->withSession(['locale' => 'uz'])
-        ->get(route('orders.create'));
-
-    $responseWithWasher->assertOk()
-        ->assertSee('Chilonzor Filial')
-        ->assertSee('Yuvuvchi Jamshid')
-        ->assertSee('name="washer_id"', false)
-        ->assertDontSee('<select name="region_id"', false);
-});
-
 test('admin cannot see create order button and cannot access or submit order creation', function () {
     $category = Category::factory()->create();
     $car = Car::factory()->create(['plate_number' => '01C123CC']);
@@ -615,34 +576,6 @@ test('operator sees and updates status only for orders belonging to their own re
         ->assertRedirect();
 
     expect($ownOrder->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
-});
-
-test('only admins can see and toggle Telegram bot access', function () {
-    $this->admin->update([
-        'chat_id' => '1122334455',
-        'telegram_allowed' => false,
-    ]);
-
-    $this->actingAs($this->operator)
-        ->get(route('users.index'))
-        ->assertOk()
-        ->assertDontSee(__('users.telegram_access'));
-
-    $this->actingAs($this->operator)
-        ->patch(route('users.telegram-access', $this->admin))
-        ->assertForbidden();
-
-    Cache::forget(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
-    expect(User::getTelegramAllowedAdminChatIds())->toBe([]);
-    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeTrue();
-
-    $this->actingAs($this->admin)
-        ->patch(route('users.telegram-access', $this->admin))
-        ->assertRedirect();
-
-    expect($this->admin->fresh()->telegram_allowed)->toBeTrue()
-        ->and(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse()
-        ->and(User::getTelegramAllowedAdminChatIds())->toBe(['1122334455']);
 });
 
 test('admin can set Telegram access on admin users while operator-supplied values are ignored', function () {

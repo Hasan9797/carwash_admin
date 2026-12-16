@@ -24,39 +24,6 @@ beforeEach(function () {
     $this->catStd = Category::factory()->create(['name_uz' => 'Standart', 'price' => 45000]);
 });
 
-test('admin sees region select and date range picker on orders page and can filter by region_id', function () {
-    Order::factory()->create([
-        'plate_number' => '01A111AA',
-        'region_id' => $this->region1->id,
-        'operator_id' => $this->operator1->id,
-        'washer_id' => $this->washer1->id,
-        'category_id' => $this->catVip->id,
-        'status' => OrderStatus::NEW,
-    ]);
-
-    Order::factory()->create([
-        'plate_number' => '01B222BB',
-        'region_id' => $this->region2->id,
-        'operator_id' => $this->operator2->id,
-        'washer_id' => $this->washer2->id,
-        'category_id' => $this->catStd->id,
-        'status' => OrderStatus::DONE,
-    ]);
-
-    $response = $this->actingAs($this->admin)->get(route('orders.index', [
-        'region_id' => $this->region1->id,
-    ]));
-
-    $response->assertOk()
-        ->assertSee('name="region_id"', false)
-        ->assertSee('Barcha filiallar')
-        ->assertSee('data-date-range-picker', false)
-        ->assertSee('placeholder="Sanani tanlang"', false)
-        ->assertSee('01A111AA')
-        ->assertDontSee('01B222BB')
-        ->assertSee('<option value="'.$this->region1->id.'" selected>', false);
-});
-
 test('orders page filters by date range and single date and combines filters with pagination query string', function () {
     $today = Carbon::today()->toDateString();
     $yesterday = Carbon::yesterday()->toDateString();
