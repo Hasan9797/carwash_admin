@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,26 @@ class Order extends Model
         'started_at',
         'finished_at',
     ];
+
+    /**
+     * Shu raqamga yangi zakaz ochishga to'sqinlik qiladigan zakazlar: jarayondagilar
+     * va bugun ochilib, hali boshlanmaganlar.
+     */
+    public function scopeBlocking(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q
+            ->where('status', OrderStatus::IN_PROGRESS)
+            ->orWhere(fn (Builder $new) => $new
+                ->where('status', OrderStatus::NEW)
+                ->where('created_at', '>=', today())));
+    }
+
+    public function blockingMessage(): string
+    {
+        $key = $this->status === OrderStatus::NEW ? 'orders.plate_has_unstarted_order' : 'orders.plate_has_active_order';
+
+        return __($key, ['plate' => $this->plate_number, 'id' => $this->id]);
+    }
 
     public function getWasherDisplayNameAttribute(): string
     {

@@ -84,14 +84,6 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
-        // Kameradan kelib, hali DB ga yozilmagan mashinalar. Alohida Redis bazasi,
-        // shuning uchun `cache:clear` ularni o'chirmaydi.
-        'camera' => [
-            'driver' => env('CAMERA_CACHE_DRIVER', 'redis'),
-            'connection' => 'camera',
-            'lock_connection' => 'camera',
-        ],
-
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),

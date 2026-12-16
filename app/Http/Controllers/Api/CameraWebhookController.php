@@ -38,7 +38,7 @@ class CameraWebhookController extends Controller
             'status' => 'success',
             'message' => $result['created']
                 ? 'Avtomobil muvaffaqiyatli qabul qilindi.'
-                : 'Avtomobil allaqachon so\'nggi daqiqalarda qayd etilgan (idempotent skip).',
+                : 'Avtomobil allaqachon qayd etilgan (idempotent skip).',
             'data' => [
                 'plate_number' => $result['plate_number'],
                 'detected_at' => $result['detected_at']->toIso8601String(),

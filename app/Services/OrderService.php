@@ -13,6 +13,7 @@ use App\Repositories\Contracts\CategoryRepositoryInterface;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -25,7 +26,6 @@ class OrderService
         protected DashboardService $dashboardService,
         protected UserRepositoryInterface $userRepository,
         protected CarService $carService,
-        protected PendingCarStore $pendingCars,
     ) {}
 
     public function paginate(OrderFilterDTO $filter): LengthAwarePaginator
@@ -48,16 +48,13 @@ class OrderService
         $normalizedPlate = Car::normalizePlateNumber($dto->plateNumber);
         $washer = $this->userRepository->findById($dto->washerId);
 
-        // Lock: cron yoki boshqa operator shu mashinani bir vaqtda yozib qo'ymasligi uchun
-        return $this->pendingCars->withLock(function () use ($dto, $category, $washer, $normalizedPlate): Order {
+        // Lock: ikki operator bitta mashinaga bir vaqtda zakaz ochib qo'ymasligi uchun
+        return Cache::lock("order_plate:{$normalizedPlate}", 10)->block(5, function () use ($dto, $category, $washer, $normalizedPlate): Order {
             $order = DB::transaction(function () use ($dto, $category, $washer, $normalizedPlate): Order {
-                $hasActiveOrder = Order::query()
-                    ->where('plate_number', $normalizedPlate)
-                    ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-                    ->exists();
+                $blockingOrder = Order::query()->blocking()->where('plate_number', $normalizedPlate)->first();
 
-                if ($hasActiveOrder) {
-                    throw new InvalidArgumentException("Ushbu avtomobil ({$normalizedPlate}) uchun allaqachon faol zakaz mavjud.");
+                if ($blockingOrder) {
+                    throw new InvalidArgumentException($blockingOrder->blockingMessage());
                 }
 
                 $order = $this->orderRepository->create([
@@ -74,16 +71,27 @@ class OrderService
                     'finished_at' => null,
                 ]);
 
-                $this->carService->attachToOrder($order);
+                $this->carService->createForOrder($order);
 
                 return $order;
             });
 
-            $this->carService->forgetPending($order->plate_number, $order->region_id);
+            $this->carService->markOrdered($order->plate_number, $order->region_id);
             $this->dashboardService->clearCache($order->region_id);
 
             return $order;
         });
+    }
+
+    /**
+     * Kategoriyadagi `order_end_date` (daqiqa) o'tgan jarayondagi zakazlarni yakunlaydi.
+     */
+    public function completeExpired(): int
+    {
+        return $this->orderRepository->getStartedInProgress()
+            ->filter(fn (Order $order): bool => $order->started_at->copy()->addMinutes($order->category->order_end_date)->lte(now()))
+            ->filter(fn (Order $order): bool => $this->updateStatus($order->id, OrderStatus::DONE))
+            ->count();
     }
 
     public function updateStatus(int $id, OrderStatus $status): bool

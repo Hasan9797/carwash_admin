@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\DTO\OrderCreateDTO;
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Order;
@@ -62,13 +61,10 @@ class OrderCreateRequest extends FormRequest
             $plate = $this->input('plate_number');
 
             if (is_string($plate) && $plate !== '') {
-                $hasActiveOrder = Order::query()
-                    ->where('plate_number', $plate)
-                    ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-                    ->exists();
+                $blockingOrder = Order::query()->blocking()->where('plate_number', $plate)->first();
 
-                if ($hasActiveOrder) {
-                    $validator->errors()->add('plate_number', "Ushbu avtomobil ({$plate}) uchun allaqachon faol zakaz mavjud.");
+                if ($blockingOrder) {
+                    $validator->errors()->add('plate_number', $blockingOrder->blockingMessage());
                 }
             }
 

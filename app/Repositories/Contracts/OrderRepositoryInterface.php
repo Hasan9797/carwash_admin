@@ -21,6 +21,11 @@ interface OrderRepositoryInterface
 
     public function updateStatus(int $id, OrderStatus $status): bool;
 
+    /**
+     * Boshlanish vaqti ma'lum bo'lgan jarayondagi zakazlar.
+     */
+    public function getStartedInProgress(): Collection;
+
     public function countTodayWashed(?int $regionId = null): int;
 
     public function countAll(?int $regionId = null): int;

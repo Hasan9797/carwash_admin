@@ -4,68 +4,107 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use Closure;
-use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Support\Facades\Cache;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Redis\Connections\Connection;
+use Illuminate\Support\Facades\Redis;
 
 /**
- * Kameradan kelib, hali `cars` jadvaliga yozilmagan mashinalar (Redis).
+ * Kameradan kelgan mashinalar (Redis, `camera` ulanishi).
  *
- * O'zgartiruvchi chaqiriqlar `withLock()` ichida bajarilishi shart.
+ * - `pending:{region}` — hash: hali zakaz qilinmagan raqamlar, yarim tunda o'chadi.
+ * - `ordered:{region}:{plate}` — zakaz qilingan raqam, shu kalit turguncha kamera uni qayta qo'shmaydi.
  *
- * @phpstan-type PendingCar array{plate_number: string, region_id: int, camera_id: ?string, detected_at: string}
+ * @phpstan-type PendingCar array{plate_number: string, camera_id: ?string, first_seen: string, last_seen: string}
  */
 class PendingCarStore
 {
-    private const string KEY = 'pending_cars';
-
-    private const string LOCK_KEY = 'pending_cars_lock';
-
     /**
-     * Webhook, cron va zakaz yaratish bir-biriga xalaqit bermasligi uchun umumiy lock.
-     *
-     * @template TResult
-     *
-     * @param  Closure(): TResult  $callback
-     * @return TResult
+     * @return bool Raqam ro'yxatga yangi qo'shildimi
      */
-    public function withLock(Closure $callback): mixed
+    public function remember(string $plate, int $regionId, ?string $cameraId, CarbonInterface $detectedAt): bool
     {
-        return $this->store()->getStore()->lock(self::LOCK_KEY, 30)->block(5, $callback);
-    }
-
-    /**
-     * @return array<int, PendingCar>
-     */
-    public function all(): array
-    {
-        return $this->store()->get(self::KEY, []);
-    }
-
-    /**
-     * @param  PendingCar  $car
-     */
-    public function push(array $car): void
-    {
-        $this->replace([...$this->all(), $car]);
-    }
-
-    /**
-     * @param  array<int, PendingCar>  $cars
-     */
-    public function replace(array $cars): void
-    {
-        if ($cars === []) {
-            $this->store()->forget(self::KEY);
-
-            return;
+        if ($this->isOrdered($plate, $regionId)) {
+            return false;
         }
 
-        $this->store()->forever(self::KEY, array_values($cars));
+        $key = $this->pendingKey($regionId);
+        $seenAt = $detectedAt->toIso8601String();
+        $car = ['camera_id' => $cameraId, 'first_seen' => $seenAt, 'last_seen' => $seenAt];
+
+        $created = (bool) $this->redis()->hsetnx($key, $plate, json_encode($car));
+
+        if (! $created && ($existing = $this->find($plate, $regionId)) !== null) {
+            $car['first_seen'] = $existing['first_seen'];
+            $this->redis()->hset($key, $plate, json_encode($car));
+        }
+
+        $this->redis()->expireat($key, Carbon::now()->addDay()->startOfDay()->getTimestamp());
+
+        // Shu orada zakaz yaratilgan bo'lsa, raqam ro'yxatga qaytib qolmasligi kerak
+        if ($this->isOrdered($plate, $regionId)) {
+            $this->redis()->hdel($key, $plate);
+
+            return false;
+        }
+
+        return $created;
     }
 
-    private function store(): Repository
+    /**
+     * Oxirgi ko'rinish vaqti bo'yicha, eng yangisi birinchi.
+     *
+     * @return list<PendingCar>
+     */
+    public function all(int $regionId): array
     {
-        return Cache::store('camera');
+        $cars = [];
+
+        foreach ($this->redis()->hgetall($this->pendingKey($regionId)) as $plate => $value) {
+            $cars[] = ['plate_number' => (string) $plate, ...json_decode($value, true)];
+        }
+
+        usort($cars, fn (array $a, array $b): int => Carbon::parse($b['last_seen']) <=> Carbon::parse($a['last_seen']));
+
+        return $cars;
+    }
+
+    /**
+     * @return PendingCar|null
+     */
+    public function find(string $plate, int $regionId): ?array
+    {
+        $value = $this->redis()->hget($this->pendingKey($regionId), $plate);
+
+        return is_string($value) ? ['plate_number' => $plate, ...json_decode($value, true)] : null;
+    }
+
+    public function markOrdered(string $plate, int $regionId): void
+    {
+        $seconds = (int) config('services.camera.ordered_ttl_minutes') * 60;
+
+        // Avval belgi qo'yiladi, keyin ro'yxatdan o'chiriladi: tartib `remember()` uchun muhim
+        $this->redis()->setex($this->orderedKey($plate, $regionId), $seconds, '1');
+        $this->redis()->hdel($this->pendingKey($regionId), $plate);
+    }
+
+    private function isOrdered(string $plate, int $regionId): bool
+    {
+        return (bool) $this->redis()->exists($this->orderedKey($plate, $regionId));
+    }
+
+    private function pendingKey(int $regionId): string
+    {
+        return "pending:{$regionId}";
+    }
+
+    private function orderedKey(string $plate, int $regionId): string
+    {
+        return "ordered:{$regionId}:{$plate}";
+    }
+
+    private function redis(): Connection
+    {
+        return Redis::connection('camera');
     }
 }

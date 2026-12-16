@@ -68,6 +68,15 @@ class OrderRepository implements OrderRepositoryInterface
         return (bool) $order->update($updates);
     }
 
+    public function getStartedInProgress(): Collection
+    {
+        return Order::query()
+            ->with('category')
+            ->where('status', OrderStatus::IN_PROGRESS)
+            ->whereNotNull('started_at')
+            ->get();
+    }
+
     public function countTodayWashed(?int $regionId = null): int
     {
         [$start, $end] = $this->todayBounds();

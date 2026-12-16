@@ -8,7 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('cars:flush-pending')
+Schedule::command('orders:complete-expired')
     ->everyMinute()
     ->withoutOverlapping();
 

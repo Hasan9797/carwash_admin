@@ -12,6 +12,8 @@ class Category extends Model
 {
     use HasFactory;
 
+    public const int DEFAULT_DURATION_MINUTES = 40;
+
     protected $fillable = [
         'name',
         'name_uz',
@@ -19,6 +21,7 @@ class Category extends Model
         'name_crl',
         'description',
         'price',
+        'order_end_date',
         'is_active',
     ];
 
@@ -27,6 +30,7 @@ class Category extends Model
         return [
             'description' => 'array',
             'price' => 'decimal:2',
+            'order_end_date' => 'integer',
             'is_active' => 'boolean',
         ];
     }

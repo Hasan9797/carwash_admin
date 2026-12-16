@@ -23,7 +23,7 @@ class CarController extends Controller
     {
         $search = $this->normalizePlateSearch($request);
         $regionId = $request->user()->scopedRegionId();
-        $cars = $this->carService->paginate($search, 15, $regionId);
+        $cars = $this->carService->paginate($search, 15, $regionId, $request->user()->isOperator());
         $activeOrdersByPlate = Order::query()
             ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
             ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
@@ -43,18 +43,15 @@ class CarController extends Controller
     {
         $car = $this->carService->getById($id);
         $regionId = $request->user()->scopedRegionId();
-        if (! $car || ($regionId !== null && $car->region_id !== $regionId)) {
+        // Operator faqat bugungi mashinalarni ko'radi
+        $isPastForOperator = $request->user()->isOperator() && $car?->detected_at?->lt(today());
+
+        if (! $car || $isPastForOperator || ($regionId !== null && $car->region_id !== $regionId)) {
             abort(404, 'Avtomobil topilmadi.');
         }
 
-        $hasActiveOrderForPlate = Order::query()
-            ->where('plate_number', $car->plate_number)
-            ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-            ->exists();
-
         return view('cars.show', [
             'car' => $car,
-            'hasActiveOrderForPlate' => $hasActiveOrderForPlate,
         ]);
     }
 }

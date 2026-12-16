@@ -44,6 +44,8 @@ return [
     'operator' => 'Operator',
     'washer' => 'Washer',
     'branch' => 'Branch',
-    'camera_select_hint' => 'Cars captured by camera in the last 2 hours:',
+    'camera_select_hint' => 'Cars seen by the camera today without an order:',
     'no_recent_camera_cars' => 'No new cars from camera. You can enter the license plate manually.',
+    'plate_has_unstarted_order' => 'Order #:id is already open for this car (:plate) but work has not started. Start or cancel that order first.',
+    'plate_has_active_order' => 'This car (:plate) already has an active order #:id.',
 ];

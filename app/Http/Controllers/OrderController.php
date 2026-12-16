@@ -9,8 +9,6 @@ use App\Enums\OrderStatus;
 use App\Http\Controllers\Concerns\NormalizesPlateSearch;
 use App\Http\Requests\OrderCreateRequest;
 use App\Http\Requests\OrderStatusUpdateRequest;
-use App\Models\Car;
-use App\Models\Order;
 use App\Models\User;
 use App\Services\CarService;
 use App\Services\CategoryService;
@@ -18,6 +16,7 @@ use App\Services\OrderService;
 use App\Services\RegionService;
 use App\Services\UserService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -93,44 +92,22 @@ class OrderController extends Controller
         $washers = $creator?->region_id
             ? $this->userService->getActiveWashers((int) $creator->region_id)
             : new Collection;
-        $recentCars = $this->carService->getRecentUnordered((int) $creator->region_id, 20);
-
-        $selectedPlate = null;
-        if ($request->filled('car_id')) {
-            $selectedCar = Car::query()
-                ->where('region_id', (int) $creator->region_id)
-                ->whereNull('order_id')
-                ->find((int) $request->query('car_id'));
-            $hasActiveForPlate = $selectedCar && Order::query()
-                ->where('plate_number', $selectedCar->plate_number)
-                ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-                ->exists();
-
-            if ($selectedCar && ! $hasActiveForPlate) {
-                $selectedPlate = $selectedCar->plate_number;
-                if (! $recentCars->contains('plate_number', $selectedPlate)) {
-                    $recentCars->prepend($selectedCar);
-                }
-            }
-        }
+        $pendingCars = $this->carService->getPending((int) $creator->region_id);
 
         $categoriesPrices = $categories->pluck('price', 'id')->map(fn ($p) => (float) $p)->all();
-        $recentCarsData = $recentCars->map(fn ($car) => [
-            'id' => $car->id,
-            'plate_number' => $car->plate_number,
-            'camera_id' => $car->camera_id ?? 'Kamera',
-            'time' => $car->detected_at?->format('H:i') ?? '',
-        ])->values()->all();
 
         return view('orders.create', [
             'categories' => $categories,
             'washers' => $washers,
-            'recentCars' => $recentCars,
-            'recentCarsData' => $recentCarsData,
+            'pendingCars' => $pendingCars,
             'categoriesPrices' => $categoriesPrices,
             'operatorRegion' => $creator?->region,
-            'selectedPlate' => $selectedPlate,
         ]);
+    }
+
+    public function pendingCars(Request $request): JsonResponse
+    {
+        return response()->json($this->carService->getPending((int) $request->user()->region_id));
     }
 
     public function store(OrderCreateRequest $request): RedirectResponse

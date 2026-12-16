@@ -16,11 +16,6 @@
                 <span class="text-xs text-muted">{{ __('cars.camera_id') }}: {{ $car->camera_id ?? __('cars.unknown') }}</span>
             </div>
             <div class="flex items-center gap-2">
-                @if(auth()->user()?->isOperator() && !$car->order && !($hasActiveOrderForPlate ?? false))
-                    <a href="{{ route('orders.create', ['car_id' => $car->id]) }}">
-                        <x-button variant="primary" size="sm">{{ __('cars.open_order') }}</x-button>
-                    </a>
-                @endif
                 <a href="{{ route('cars.index') }}">
                     <x-button variant="secondary" size="sm">{{ __('common.back') }}</x-button>
                 </a>

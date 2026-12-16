@@ -42,9 +42,9 @@ class SimulateCameraWebhook extends Command
         );
 
         if ($result['created']) {
-            $this->info("✓ {$result['plate_number']} navbatga qo'shildi (1 daqiqa ichida DB ga yoziladi).");
+            $this->info("✓ {$result['plate_number']} ro'yxatga qo'shildi.");
         } else {
-            $this->warn("! Dublikat: {$result['plate_number']} oxirgi daqiqalarda kelgan edi.");
+            $this->warn("! Dublikat: {$result['plate_number']} allaqachon ro'yxatda yoki zakaz qilingan.");
         }
 
         return self::SUCCESS;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Car;
 use App\Models\Region;
+use App\Services\PendingCarStore;
 use App\Services\RegionService;
 use Illuminate\Support\Facades\Cache;
 
@@ -11,37 +12,42 @@ beforeEach(function () {
     $this->region = Region::factory()->create(['camera_ip' => '127.0.0.1']);
 });
 
-test('camera plate is queued in cache and written to the database only on flush', function () {
+test('camera plate is kept in redis and not written to the database', function () {
     $this->postJson('/api/camera/anpr', ['plate' => ' 01 a 777 aa ', 'image' => 'ignored'])
         ->assertCreated()
         ->assertJsonPath('data.plate_number', '01A777AA')
         ->assertJsonPath('data.is_new', true);
 
-    expect(Car::count())->toBe(0);
-
-    $this->artisan('cars:flush-pending')->assertSuccessful();
-
-    $car = Car::sole();
-    expect($car->plate_number)->toBe('01A777AA')
-        ->and($car->region_id)->toBe($this->region->id)
-        ->and($car->order_id)->toBeNull();
-    expect(Cache::store('camera')->get('pending_cars'))->toBeNull();
+    expect(Car::count())->toBe(0)
+        ->and(app(PendingCarStore::class)->all($this->region->id))->toHaveCount(1);
 });
 
-test('same plate within the dedupe window is stored once, before and after flush', function () {
+test('repeated plate is stored once and moves to the top of the list', function () {
+    $this->travelTo(now()->setTime(10, 0));
     $this->postJson('/api/camera/anpr', ['plate_number' => '10B123BB'])->assertCreated();
+    $this->travel(1)->minutes();
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
+    $this->travel(1)->minutes();
     $this->postJson('/api/camera/anpr', ['plate_number' => '10b123bb'])->assertOk()->assertJsonPath('data.is_new', false);
-    $this->artisan('cars:flush-pending');
-    $this->postJson('/api/camera/anpr', ['plate_number' => '10B123BB'])->assertOk();
-    $this->artisan('cars:flush-pending');
 
-    expect(Car::count())->toBe(1);
+    $cars = app(PendingCarStore::class)->all($this->region->id);
+
+    expect(array_column($cars, 'plate_number'))->toBe(['10B123BB', '01A777AA'])
+        ->and($cars[0]['first_seen'])->toBeLessThan($cars[0]['last_seen']);
 });
 
+test('pending plates expire at midnight', function () {
+    $this->travelTo(now()->setTime(23, 0));
+    $this->postJson('/api/camera/anpr', ['plate_number' => '10B123BB'])->assertCreated();
+
+    $this->travelTo(now()->addDay()->startOfDay());
+
+    expect(app(PendingCarStore::class)->all($this->region->id))->toBeEmpty();
+});
 test('plate with symbols other than latin letters and digits is rejected', function (string $plate) {
     $this->postJson('/api/camera/anpr', ['plate_number' => $plate])->assertUnprocessable();
 
-    expect(Cache::store('camera')->get('pending_cars'))->toBeNull();
+    expect(app(PendingCarStore::class)->all($this->region->id))->toBeEmpty();
 })->with(['01-A777AA', '01А777АА', '<b>']);
 
 test('ip that is not attached to any region is forbidden', function () {
@@ -49,7 +55,7 @@ test('ip that is not attached to any region is forbidden', function () {
         ->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])
         ->assertForbidden();
 
-    expect(Cache::store('camera')->get('pending_cars'))->toBeNull();
+    expect(app(PendingCarStore::class)->all($this->region->id))->toBeEmpty();
 });
 
 test('cached camera ips are refreshed on create, camera ip change and delete', function () {

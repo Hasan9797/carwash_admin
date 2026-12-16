@@ -10,8 +10,6 @@ use App\Models\Order;
 use App\Repositories\Contracts\CarRepositoryInterface;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CarService
@@ -22,7 +20,7 @@ class CarService
     ) {}
 
     /**
-     * Kameradan kelgan raqamni Redis ga yozadi. DB ga `flushPending()` ko'chiradi.
+     * Kameradan kelgan raqamni Redis ga yozadi. `cars` ga faqat zakaz yaratilganda tushadi.
      *
      * @return array{plate_number: string, detected_at: Carbon, created: bool}
      */
@@ -32,28 +30,7 @@ class CarService
         $detectedAt = Carbon::instance($dto->detectedAt ?? Carbon::now())
             ->setTimezone((string) config('app.timezone'));
 
-        $created = $this->pendingCars->withLock(function () use ($dto, $plate, $regionId, $detectedAt): bool {
-            $since = Carbon::now()->subMinutes((int) config('services.camera.dedupe_minutes', 2));
-
-            $isPending = collect($this->pendingCars->all())->contains(
-                fn (array $car): bool => $car['plate_number'] === $plate
-                    && $car['region_id'] === $regionId
-                    && Carbon::parse($car['detected_at'])->gte($since)
-            );
-
-            if ($isPending || $this->carRepository->existsSince($plate, $regionId, $since)) {
-                return false;
-            }
-
-            $this->pendingCars->push([
-                'plate_number' => $plate,
-                'region_id' => $regionId,
-                'camera_id' => $dto->cameraId,
-                'detected_at' => $detectedAt->toIso8601String(),
-            ]);
-
-            return true;
-        });
+        $created = $this->pendingCars->remember($plate, $regionId, $dto->cameraId, $detectedAt);
 
         Log::channel('camera')->info($created ? 'Camera car queued' : 'Camera duplicate skipped', [
             'plate_number' => $plate,
@@ -68,98 +45,61 @@ class CarService
     }
 
     /**
-     * Redis dagi mashinalarni `cars` jadvaliga ko'chiradi.
+     * Zakaz uchun mashina yozuvini yaratadi. Redis ishlamasa ham zakaz saqlanishi kerak.
      */
-    public function flushPending(): int
+    public function createForOrder(Order $order): void
     {
-        return $this->pendingCars->withLock(function (): int {
-            $pending = $this->pendingCars->all();
+        $seen = rescue(fn (): ?array => $this->pendingCars->find($order->plate_number, $order->region_id));
 
-            $written = DB::transaction(function () use ($pending): int {
-                $written = 0;
+        $this->carRepository->create([
+            'plate_number' => $order->plate_number,
+            'region_id' => $order->region_id,
+            'order_id' => $order->id,
+            'camera_id' => $seen['camera_id'] ?? null,
+            'detected_at' => $seen
+                ? Carbon::parse($seen['first_seen'])->setTimezone((string) config('app.timezone'))
+                : Carbon::now(),
+        ]);
+    }
 
-                foreach ($pending as $car) {
-                    $attributes = $this->toAttributes($car);
-
-                    // Commit dan keyin Redis tozalanmay qolgan bo'lsa, qayta yozilmaydi
-                    if ($this->carRepository->exists($attributes['plate_number'], $attributes['region_id'], $attributes['detected_at'])) {
-                        continue;
-                    }
-
-                    $this->carRepository->create($attributes);
-                    $written++;
-                }
-
-                return $written;
-            });
-
-            $this->pendingCars->replace([]);
-
-            return $written;
-        });
+    public function markOrdered(string $plate, int $regionId): void
+    {
+        rescue(fn () => $this->pendingCars->markOrdered($plate, $regionId));
     }
 
     /**
-     * Zakazni mashina yozuviga bog'laydi, yozuv bo'lmasa yaratadi.
-     * PendingCarStore lock va DB transaction ichida chaqiriladi.
+     * Zakaz formasi uchun: kameradan o'tgan, hali zakaz qilinmagan mashinalar.
+     *
+     * @return list<array{plate_number: string, camera_id: string, time: string}>
      */
-    public function attachToOrder(Order $order): void
+    public function getPending(int $regionId): array
     {
-        $linked = $this->carRepository->linkUnorderedToOrder($order->plate_number, $order->region_id, $order->id);
+        $cars = collect(rescue(fn (): array => $this->pendingCars->all($regionId), []));
 
-        if ($linked > 0) {
-            return;
-        }
+        // Zakaz uzoq boshlanmay qolsa, kamera raqamni qayta qo'shishi mumkin
+        $active = Order::query()
+            ->blocking()
+            ->whereIn('plate_number', $cars->pluck('plate_number'))
+            ->pluck('plate_number');
 
-        $pending = collect($this->pendingCars->all())
-            ->filter(fn (array $car): bool => $car['plate_number'] === $order->plate_number && $car['region_id'] === $order->region_id)
-            ->sortBy(fn (array $car): int => Carbon::parse($car['detected_at'])->getTimestamp())
-            ->last();
-
-        $attributes = $pending
-            ? $this->toAttributes($pending)
-            : ['plate_number' => $order->plate_number, 'region_id' => $order->region_id, 'detected_at' => Carbon::now()];
-
-        $this->carRepository->create([...$attributes, 'order_id' => $order->id]);
+        return $cars
+            ->reject(fn (array $car): bool => $active->contains($car['plate_number']))
+            ->map(fn (array $car): array => [
+                'plate_number' => $car['plate_number'],
+                'camera_id' => $car['camera_id'] ?? 'Kamera',
+                'time' => Carbon::parse($car['last_seen'])->setTimezone((string) config('app.timezone'))->format('H:i'),
+            ])
+            ->values()
+            ->all();
     }
 
-    /**
-     * Zakaz saqlangandan keyin chaqiriladi (lock ichida).
-     */
-    public function forgetPending(string $plate, int $regionId): void
+    public function paginate(?string $search = null, int $perPage = 15, ?int $regionId = null, bool $todayOnly = false): LengthAwarePaginator
     {
-        $this->pendingCars->replace(array_filter(
-            $this->pendingCars->all(),
-            fn (array $car): bool => $car['plate_number'] !== $plate || $car['region_id'] !== $regionId
-        ));
-    }
-
-    public function paginate(?string $search = null, int $perPage = 15, ?int $regionId = null): LengthAwarePaginator
-    {
-        return $this->carRepository->paginate($search, $perPage, $regionId);
+        return $this->carRepository->paginate($search, $perPage, $regionId, $todayOnly);
     }
 
     public function getById(int $id): ?Car
     {
         return $this->carRepository->findById($id);
-    }
-
-    public function getRecentUnordered(int $regionId, int $limit = 15): Collection
-    {
-        return $this->carRepository->getRecentUnordered($regionId, $limit);
-    }
-
-    /**
-     * @param  array{plate_number: string, region_id: int, camera_id: ?string, detected_at: string}  $car
-     * @return array{plate_number: string, region_id: int, camera_id: ?string, detected_at: Carbon}
-     */
-    private function toAttributes(array $car): array
-    {
-        return [
-            'plate_number' => $car['plate_number'],
-            'region_id' => $car['region_id'],
-            'camera_id' => $car['camera_id'],
-            'detected_at' => Carbon::parse($car['detected_at'])->setTimezone((string) config('app.timezone')),
-        ];
     }
 }

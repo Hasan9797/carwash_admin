@@ -69,13 +69,6 @@
                     </td>
                     <td class="px-4 py-3 text-right">
                         <div class="flex items-center justify-end gap-2">
-                            @if(auth()->user()?->isOperator() && !$displayOrder)
-                                <a href="{{ route('orders.create', ['car_id' => $car->id]) }}">
-                                    <x-button variant="primary" size="sm">
-                                        {{ __('cars.open_order_btn') }}
-                                    </x-button>
-                                </a>
-                            @endif
                             <a href="{{ route('cars.show', $car->id) }}" class="p-1.5 text-muted hover:text-primary rounded-lg hover:bg-surface-2 transition-colors" title="{{ __('cars.view_details') }}">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />

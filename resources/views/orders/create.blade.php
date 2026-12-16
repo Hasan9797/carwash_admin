@@ -42,7 +42,7 @@
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
-                            <span>{{ __('orders.select_from_camera') }} (<span x-text="recentCars.length"></span>)</span>
+                            <span>{{ __('orders.select_from_camera') }} (<span x-text="pendingCars.length"></span>)</span>
                         </button>
                         <button 
                             type="button" 
@@ -72,7 +72,7 @@
                     </div>
 
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto p-1 border border-border rounded-xl bg-surface-2/40">
-                        <template x-for="car in filteredCars" :key="car.id">
+                        <template x-for="car in filteredCars" :key="car.plate_number">
                             <button
                                 type="button"
                                 @click="selectedPlate = car.plate_number"
@@ -198,13 +198,28 @@
     <script>
         function orderCreateForm() {
             return {
-                plateMode: @json(old('plate_mode', $selectedPlate ? 'camera' : ($recentCars->isNotEmpty() ? 'camera' : 'manual'))),
-                selectedPlate: @json(old('plate_mode') === 'camera' ? old('plate_number', '') : ($selectedPlate ?? '')),
+                plateMode: @json(old('plate_mode', $pendingCars ? 'camera' : 'manual')),
+                selectedPlate: @json(old('plate_mode') === 'camera' ? old('plate_number', '') : ''),
                 manualPlate: @json(old('plate_number', '')),
                 selectedCategory: @json(old('category_id', (string)($categories->first()?->id ?? ''))),
                 categoriesPrices: @json($categoriesPrices),
-                recentCars: @json($recentCarsData),
+                pendingCars: @json($pendingCars),
                 carSearch: '',
+
+                init() {
+                    setInterval(() => this.refreshCars(), 5000);
+                },
+
+                async refreshCars() {
+                    try {
+                        const response = await fetch(@json(route('orders.pending-cars')), { headers: { Accept: 'application/json' } });
+                        if (response.ok) {
+                            this.pendingCars = await response.json();
+                        }
+                    } catch (error) {
+                        // Tarmoq uzilsa, eski ro'yxat qoladi
+                    }
+                },
 
                 get currentPrice() {
                     if (this.selectedCategory && this.categoriesPrices[this.selectedCategory]) {
@@ -214,9 +229,9 @@
                 },
 
                 get filteredCars() {
-                    if (!this.carSearch) return this.recentCars;
+                    if (!this.carSearch) return this.pendingCars;
                     const query = this.carSearch.toUpperCase().replace(/\s+/g, '');
-                    return this.recentCars.filter(c => c.plate_number.includes(query));
+                    return this.pendingCars.filter(c => c.plate_number.includes(query));
                 }
             };
         }

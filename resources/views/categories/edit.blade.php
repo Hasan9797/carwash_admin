@@ -74,6 +74,8 @@
 
                 <x-input label="{{ __('categories.price') }}" name="price" type="number" step="1000" min="0" :value="$category->price" required />
 
+                <x-input label="{{ __('categories.order_end_date') }}" name="order_end_date" type="number" min="1" max="1440" :value="$category->order_end_date" />
+
                 <div class="flex items-center gap-2 pt-2">
                     <input type="checkbox" name="is_active" id="is_active" value="1" {{ old('is_active', $category->is_active) ? 'checked' : '' }} class="rounded border-border text-primary focus:ring-primary/20 bg-surface">
                     <label for="is_active" class="text-xs font-medium text-content">{{ __('categories.is_active') }}</label>

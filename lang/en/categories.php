@@ -21,4 +21,5 @@ return [
     'delete_title' => 'Delete service type',
     'delete_confirm' => 'Are you sure you want to delete service type «:name»?',
     'save_changes' => 'Save changes',
+    'order_end_date' => 'Auto-complete after (minutes)',
 ];

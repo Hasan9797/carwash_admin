@@ -8,7 +8,6 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
     $this->region = Region::factory()->create(['camera_ip' => '127.0.0.1']);
@@ -22,32 +21,41 @@ beforeEach(function () {
     ];
 });
 
-test('order creation links the unordered camera car instead of adding a duplicate', function () {
-    $car = Car::factory()->create(['plate_number' => '10T100TT', 'region_id' => $this->region->id, 'detected_at' => now()]);
+test('ordering a camera plate writes the car and hides the plate from the list', function () {
+    $this->travelTo(now()->setTime(10, 0));
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA', 'camera_id' => 'CAM-1'])->assertCreated();
+    $this->actingAs($this->operator)->getJson(route('orders.pending-cars'))
+        ->assertExactJson([['plate_number' => '01A777AA', 'camera_id' => 'CAM-1', 'time' => '10:00']]);
 
-    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('10 t 100 tt'))
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01 a 777 aa'))
         ->assertRedirect(route('orders.index'));
 
-    $order = Order::sole();
-    expect($order->plate_number)->toBe('10T100TT')
-        ->and(Car::count())->toBe(1)
-        ->and($car->refresh()->order_id)->toBe($order->id);
-
-    $this->actingAs($this->operator)->get(route('cars.index'))->assertOk()->assertSee("#{$order->id}: Yangi");
-    $this->actingAs($this->operator)->get(route('orders.create'))->assertOk()->assertDontSee('10T100TT');
+    $car = Car::sole();
+    expect($car->order_id)->toBe(Order::sole()->id)
+        ->and($car->camera_id)->toBe('CAM-1');
+    $this->actingAs($this->operator)->getJson(route('orders.pending-cars'))->assertExactJson([]);
 });
 
-test('order creation writes the car when the plate is still only in cache', function () {
+test('camera ignores an ordered plate until the configured minutes pass', function () {
+    config(['services.camera.ordered_ttl_minutes' => 40]);
+    $this->travelTo(now()->setTime(10, 0));
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01A777AA'));
+    Order::sole()->update(['status' => OrderStatus::DONE]);
+
+    $this->travel(39)->minutes();
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertOk();
+
+    $this->travel(2)->minutes();
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
+});
+
+test('plate with an unfinished order is not offered again', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01A777AA'));
+    $this->travel(41)->minutes();
     $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
 
-    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01A777AA'))
-        ->assertRedirect(route('orders.index'));
-    $this->artisan('cars:flush-pending');
-
-    expect(Car::sole()->order_id)->toBe(Order::sole()->id);
-    expect(Cache::store('camera')->get('pending_cars'))->toBeNull();
+    $this->actingAs($this->operator)->getJson(route('orders.pending-cars'))->assertExactJson([]);
 });
-
 test('manually entered plate creates a car linked to the order', function () {
     $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01z555zz'));
 
@@ -89,4 +97,39 @@ test('plate with symbols is rejected on order creation', function () {
         ->assertSessionHasErrors(['plate_number']);
 
     expect(Order::count())->toBe(0);
+});
+
+test('unstarted order from today blocks a new one with a message to fix it first', function () {
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'));
+
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'))
+        ->assertSessionHasErrors([
+            'plate_number' => __('orders.plate_has_unstarted_order', ['plate' => '01M123MM', 'id' => Order::sole()->id]),
+        ]);
+});
+
+test('only an unfinished order in progress blocks a new one after its day', function (OrderStatus $status, int $expectedOrders) {
+    $this->travelTo(now()->subDay()->setTime(23, 0));
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'));
+    Order::sole()->update(['status' => $status]);
+    $this->travelBack();
+
+    $this->actingAs($this->operator)->post(route('orders.store'), ($this->payload)('01M123MM'));
+
+    expect(Order::count())->toBe($expectedOrders);
+})->with([
+    'not started' => [OrderStatus::NEW, 2],
+    'in progress' => [OrderStatus::IN_PROGRESS, 1],
+]);
+
+test('operator sees only today cars while admin sees all', function () {
+    $old = Car::factory()->create(['plate_number' => '01P111PP', 'region_id' => $this->region->id, 'detected_at' => today()->subMinute()]);
+    Car::factory()->create(['plate_number' => '01T222TT', 'region_id' => $this->region->id, 'detected_at' => today()]);
+
+    $this->actingAs($this->operator)->get(route('cars.index'))->assertSee('01T222TT')->assertDontSee('01P111PP');
+    $this->actingAs($this->operator)->get(route('cars.show', $old))->assertNotFound();
+
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)->get(route('cars.index'))->assertSee('01P111PP');
+    $this->actingAs($admin)->get(route('cars.show', $old))->assertOk();
 });

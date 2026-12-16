@@ -48,6 +48,7 @@ class CategoryRequest extends FormRequest
             'name_crl' => ['nullable', 'string', 'max:255'],
             'name_uz_Cyrl' => ['nullable', 'string', 'max:255'],
             'price' => ['required', 'numeric', 'min:0'],
+            'order_end_date' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'is_active' => ['nullable', 'boolean'],
         ];
 

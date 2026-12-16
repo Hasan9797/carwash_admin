@@ -37,7 +37,7 @@ return [
 
     'camera' => [
         'min_confidence' => (int) env('CAMERA_MIN_CONFIDENCE', 70),
-        'dedupe_minutes' => (int) env('CAMERA_DEDUPE_MINUTES', 2),
+        'ordered_ttl_minutes' => (int) env('CAMERA_ORDERED_TTL_MINUTES', 40),
     ],
 
 ];
