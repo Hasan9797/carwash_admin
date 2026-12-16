@@ -51,11 +51,40 @@ Loyiha qat'iy qatlamli arxitekturaga asoslangan:
 ## 🚀 O'rnatish va ishga tushirish
 
 ### 1. Talablar
-- PHP 8.3 yoki PHP 8.5 (yoqilgan kengaytmalar: `pdo_mysql`, `gd`, `zip`, `fileinfo`, `curl`)
+- PHP 8.5 (kerakli kengaytmalar quyida)
 - Composer 2.x
-- Node.js 18+ va NPM
-- MySQL 8.x
+- Node.js 20.19+ yoki 22.12+ va NPM (Vite 8 talabi)
+- PostgreSQL (`.env.example` dagi standart) yoki MySQL 8.x
 - Redis server (port: 6379)
+
+#### Kerakli PHP kengaytmalari
+
+**Ilova ishlashi uchun (`composer.lock` bo'yicha):**
+
+`ctype`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `iconv`, `json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `simplexml`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `zip`, `zlib`
+
+**Muhitga qarab:**
+
+| Kengaytma | Qachon kerak |
+| --- | --- |
+| `pdo`, `pdo_pgsql` | `DB_CONNECTION=pgsql` bo'lsa |
+| `pdo`, `pdo_mysql` | `DB_CONNECTION=mysql` bo'lsa |
+| `pdo_sqlite`, `sqlite3` | testlarni ishga tushirish uchun (SQLite In-Memory) |
+| `curl` | tashqi HTTP so'rovlar uchun (tavsiya etiladi) |
+| `bcmath`, `date`, `phar`, `reflection` | faqat dev paketlar uchun |
+
+`redis` (phpredis) kengaytmasi shart emas, loyiha `predis/predis` paketidan foydalanadi.
+
+#### Ishlab chiqish kompyuterida o'rnatilgan kengaytmalar (PHP 8.5.12, Windows)
+
+`bcmath`, `calendar`, `Core`, `ctype`, `curl`, `date`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `iconv`, `json`, `lexbor`, `libxml`, `mbstring`, `mysqlnd`, `openssl`, `pcre`, `PDO`, `pdo_mysql`, `PDO_ODBC`, `pdo_pgsql`, `pdo_sqlite`, `Phar`, `random`, `readline`, `Reflection`, `session`, `SimpleXML`, `SPL`, `sqlite3`, `standard`, `tokenizer`, `uri`, `xml`, `xmlreader`, `xmlwriter`, `Zend OPcache`, `zip`, `zlib`
+
+Tekshirish:
+
+```bash
+php -m
+composer check-platform-reqs
+```
 
 ### 2. Loyihani yuklash va sozlash
 
