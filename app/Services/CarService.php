@@ -8,6 +8,7 @@ use App\DTO\CarWebhookDTO;
 use App\Models\Car;
 use App\Models\Order;
 use App\Repositories\Contracts\CarRepositoryInterface;
+use App\Services\Telegram\TelegramCarNotificationService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +18,7 @@ class CarService
     public function __construct(
         protected CarRepositoryInterface $carRepository,
         protected PendingCarStore $pendingCars,
+        protected TelegramCarNotificationService $telegramNotifications,
     ) {}
 
     /**
@@ -31,6 +33,13 @@ class CarService
             ->setTimezone((string) config('app.timezone'));
 
         $created = $this->pendingCars->remember($plate, $regionId, $dto->cameraId, $detectedAt);
+
+        if ($created) {
+            // Javob kameraga qaytgandan keyin yuboriladi: Telegram sekin bo'lsa ham webhook kechikmaydi
+            dispatch(fn () => rescue(fn () => $this->telegramNotifications->notifyCarEntered(
+                $plate, $regionId, $dto->cameraId, $detectedAt
+            )))->afterResponse();
+        }
 
         Log::channel('camera')->info($created ? 'Camera car queued' : 'Camera duplicate skipped', [
             'plate_number' => $plate,

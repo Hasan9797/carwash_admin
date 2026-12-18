@@ -34,7 +34,7 @@ class PendingCarStore
 
         $created = (bool) $this->redis()->hsetnx($key, $plate, json_encode($car));
 
-        if (! $created && ($existing = $this->find($plate, $regionId)) !== null) {
+        if (!$created && ($existing = $this->find($plate, $regionId)) !== null) {
             $car['first_seen'] = $existing['first_seen'];
             $this->redis()->hset($key, $plate, json_encode($car));
         }
@@ -44,7 +44,6 @@ class PendingCarStore
         // Shu orada zakaz yaratilgan bo'lsa, raqam ro'yxatga qaytib qolmasligi kerak
         if ($this->isOrdered($plate, $regionId)) {
             $this->redis()->hdel($key, $plate);
-
             return false;
         }
 

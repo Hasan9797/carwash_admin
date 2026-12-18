@@ -139,6 +139,32 @@ class UserRepository implements UserRepositoryInterface
             ->get();
     }
 
+    public function getTelegramAdminChatIds(): array
+    {
+        $cached = Cache::get(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
+
+        if (is_array($cached) && $cached !== []) {
+            return $cached;
+        }
+
+        $chatIds = User::query()
+            ->where('role', UserRole::ADMIN->value)
+            ->where('is_active', true)
+            ->where('telegram_allowed', true)
+            ->whereNotNull('chat_id')
+            ->where('chat_id', '!=', '')
+            ->orderBy('id')
+            ->pluck('chat_id')
+            ->map(fn (string|int $chatId): string => (string) $chatId)
+            ->all();
+
+        if ($chatIds !== []) {
+            Cache::put(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS, $chatIds, now()->addDay());
+        }
+
+        return $chatIds;
+    }
+
     public function create(array $data): User
     {
         return User::create($data);

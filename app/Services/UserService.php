@@ -37,6 +37,16 @@ class UserService
         return $this->userRepository->getActiveOperators($regionId);
     }
 
+    /**
+     * Bildirishnoma olishi kerak bo'lgan adminlarning chat_id lari.
+     *
+     * @return array<int, string>
+     */
+    public function getTelegramAdminChatIds(): array
+    {
+        return $this->userRepository->getTelegramAdminChatIds();
+    }
+
     public function create(array $data): User
     {
         $role = $this->resolveRole($data['role'] ?? null);

@@ -21,6 +21,13 @@ interface UserRepositoryInterface
 
     public function getActiveOperators(?int $regionId = null): Collection;
 
+    /**
+     * Telegram botga ruxsat berilgan faol adminlarning chat_id lari (1 kunga keshlanadi).
+     *
+     * @return array<int, string>
+     */
+    public function getTelegramAdminChatIds(): array;
+
     public function create(array $data): User;
 
     public function update(int $id, array $data): bool;

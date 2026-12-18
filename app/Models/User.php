@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Services\UserService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -63,17 +64,15 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
-        $clearCache = static function (): void {
+        $clearCache = static function (self $user): void {
             self::clearWashersCache();
-            self::clearTelegramAllowedAdminsCache();
+
+            // Admin bo'lgan yoki admin bo'lib qolgan (roli o'zgargan) user uchun
+            if ($user->isAdmin() || $user->getOriginal('role') === UserRole::ADMIN) {
+                self::clearTelegramAllowedAdminsCache();
+            }
         };
 
-        // Before hooks
-        static::creating($clearCache);
-        static::updating($clearCache);
-        static::deleting($clearCache);
-
-        // After hooks
         static::created($clearCache);
         static::updated($clearCache);
         static::deleted($clearCache);
@@ -89,28 +88,7 @@ class User extends Authenticatable
      */
     public static function getTelegramAllowedAdminChatIds(): array
     {
-        $cached = Cache::get(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS);
-
-        if (is_array($cached) && $cached !== []) {
-            return $cached;
-        }
-
-        $chatIds = self::query()
-            ->where('role', UserRole::ADMIN->value)
-            ->where('is_active', true)
-            ->where('telegram_allowed', true)
-            ->whereNotNull('chat_id')
-            ->where('chat_id', '!=', '')
-            ->orderBy('id')
-            ->pluck('chat_id')
-            ->map(fn (string|int $chatId): string => (string) $chatId)
-            ->all();
-
-        if ($chatIds !== []) {
-            Cache::put(self::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS, $chatIds, now()->addDay());
-        }
-
-        return $chatIds;
+        return app(UserService::class)->getTelegramAdminChatIds();
     }
 
     public static function isTelegramAllowedAdminChat(string|int $chatId): bool

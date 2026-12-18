@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Region;
+use App\Models\User;
 use App\Services\PendingCarStore;
 use App\Services\RegionService;
+use App\Services\UserService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     $this->region = Region::factory()->create(['camera_ip' => '127.0.0.1']);
@@ -79,4 +83,45 @@ test('updating other region columns keeps the cached camera ips', function () {
     $this->region->update(['name_uz' => 'Yangi nom']);
 
     expect(Cache::has(Region::CACHE_KEY_CAMERA_IPS))->toBeTrue();
+});
+
+test('new camera plate is sent to telegram-allowed admins only', function () {
+    config()->set('telegram.bot_token', 'test_dummy_token_12345');
+    Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+
+    User::factory()->create(['role' => UserRole::ADMIN, 'chat_id' => '111', 'telegram_allowed' => true, 'is_active' => true]);
+    User::factory()->create(['role' => UserRole::ADMIN, 'chat_id' => '222', 'telegram_allowed' => false, 'is_active' => true]);
+
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => $request['chat_id'] === '111' && str_contains($request['text'], '01A777AA'));
+});
+
+test('plate that is already queued is not sent to telegram again', function () {
+    config()->set('telegram.bot_token', 'test_dummy_token_12345');
+    Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+
+    User::factory()->create(['role' => UserRole::ADMIN, 'chat_id' => '111', 'telegram_allowed' => true, 'is_active' => true]);
+    app(PendingCarStore::class)->remember('01A777AA', $this->region->id, null, now());
+
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertOk();
+
+    Http::assertNothingSent();
+});
+
+test('telegram admin chat ids are cached and cleared only when an admin changes', function () {
+    $admin = User::factory()->create(['role' => UserRole::ADMIN, 'chat_id' => '111', 'telegram_allowed' => true, 'is_active' => true]);
+    $operator = User::factory()->create(['role' => UserRole::OPERATOR]);
+    $service = app(UserService::class);
+
+    expect($service->getTelegramAdminChatIds())->toBe(['111'])
+        ->and(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeTrue();
+
+    $operator->update(['name' => 'Boshqa']);
+    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeTrue();
+
+    $admin->delete();
+    expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse()
+        ->and($service->getTelegramAdminChatIds())->toBe([]);
 });
