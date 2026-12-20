@@ -215,6 +215,8 @@
                         const response = await fetch(@json(route('orders.pending-cars')), { headers: { Accept: 'application/json' } });
                         if (response.ok) {
                             this.pendingCars = await response.json();
+                        } else if (response.status === 401) {
+                            window.location.reload();
                         }
                     } catch (error) {
                         // Tarmoq uzilsa, eski ro'yxat qoladi

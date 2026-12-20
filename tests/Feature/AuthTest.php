@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Cookie\CookieValuePrefix;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 
 test('operator and admin can login successfully', function () {
     $operator = User::factory()->operator()->create([
@@ -118,4 +121,104 @@ test('login page renders split layout with banner image and localized texts', fu
             ->toContain(__('auth.banner_title', [], $locale))
             ->toContain(__('auth.app_title', [], $locale));
     }
+});
+
+/**
+ * So'rovni alohida qurilma (brauzer) nomidan yuboradi va uning cookie'larini yangilab boradi.
+ *
+ * @param  array<string, string>  $cookies
+ * @param  array<string, mixed>  $data
+ */
+function requestFromDevice(array &$cookies, string $method, string $uri, array $data = [], string $accept = 'text/html'): TestResponse
+{
+    test()->flushSession();
+    Auth::forgetGuards();
+
+    $encryptedCookies = collect($cookies)
+        ->map(fn (string $value, string $name): string => encrypt(CookieValuePrefix::create($name, app('encrypter')->getKey()).$value, false))
+        ->all();
+
+    $response = test()->call($method, $uri, $data, $encryptedCookies, [], ['HTTP_ACCEPT' => $accept]);
+
+    foreach ($response->headers->getCookies() as $cookie) {
+        $name = $cookie->getName();
+
+        if ($cookie->isCleared()) {
+            unset($cookies[$name]);
+        } else {
+            $cookies[$name] = (string) $response->getCookie($name, $name !== 'XSRF-TOKEN')->getValue();
+        }
+    }
+
+    return $response;
+}
+
+/**
+ * @return array<string, string>
+ */
+function loginFromNewDevice(User $user, bool $remember = false): array
+{
+    $cookies = [];
+    requestFromDevice($cookies, 'POST', '/login', [
+        'email' => $user->email,
+        'password' => 'secret123',
+        'remember' => $remember,
+    ])->assertRedirect('/dashboard');
+
+    return $cookies;
+}
+
+test('logging in from another device logs out the previous device', function () {
+    $operator = User::factory()->operator()->create(['password' => 'secret123']);
+
+    $firstDevice = loginFromNewDevice($operator);
+    requestFromDevice($firstDevice, 'GET', '/dashboard')->assertOk();
+
+    $secondDevice = loginFromNewDevice($operator);
+
+    requestFromDevice($firstDevice, 'GET', '/dashboard')
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error');
+    requestFromDevice($firstDevice, 'GET', '/dashboard')->assertRedirect(route('login'));
+    requestFromDevice($secondDevice, 'GET', '/dashboard')->assertOk();
+});
+
+test('the previous device stays logged out after the new device logs out', function () {
+    $operator = User::factory()->operator()->create(['password' => 'secret123']);
+
+    $firstDevice = loginFromNewDevice($operator);
+    $secondDevice = loginFromNewDevice($operator);
+    requestFromDevice($secondDevice, 'POST', '/logout')->assertRedirect(route('login'));
+
+    requestFromDevice($firstDevice, 'GET', '/dashboard')->assertRedirect(route('login'));
+});
+
+test('a remembered device returns after its session expires while the previous device cannot', function (string $firstPage) {
+    $operator = User::factory()->operator()->create(['password' => 'secret123']);
+
+    $firstDevice = loginFromNewDevice($operator, remember: true);
+    $secondDevice = loginFromNewDevice($operator, remember: true);
+
+    // Chiqarib yuborilgan qurilma yangi qurilmaning remember cookie'siga ta'sir qilmasligi kerak
+    $expiredFirstDevice = $firstDevice;
+    requestFromDevice($firstDevice, 'GET', '/dashboard')->assertRedirect(route('login'));
+
+    unset($expiredFirstDevice[config('session.cookie')], $secondDevice[config('session.cookie')]);
+
+    requestFromDevice($expiredFirstDevice, 'GET', '/dashboard')->assertRedirect(route('login'));
+    requestFromDevice($secondDevice, 'GET', $firstPage);
+    requestFromDevice($secondDevice, 'GET', '/dashboard')->assertOk();
+    requestFromDevice($secondDevice, 'GET', '/dashboard')->assertOk();
+})->with(['/dashboard', '/login']);
+
+test('session check tells an open page that its device was logged out', function () {
+    $operator = User::factory()->operator()->create(['password' => 'secret123']);
+
+    $firstDevice = loginFromNewDevice($operator);
+    requestFromDevice($firstDevice, 'GET', '/session/check', accept: 'application/json')->assertNoContent();
+
+    loginFromNewDevice($operator);
+
+    requestFromDevice($firstDevice, 'GET', '/session/check', accept: 'application/json')->assertUnauthorized();
+    requestFromDevice($firstDevice, 'GET', '/login')->assertSee(__('auth.logged_in_elsewhere', [], 'uz'));
 });

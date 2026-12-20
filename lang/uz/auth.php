@@ -20,4 +20,5 @@ return [
     'banner_subtitle' => 'Avtomoyka jarayonlari, mijozlar oqimi va hisob-kitoblarni samarali boshqarish platformasi.',
     'active_user_not_found' => "Kiritilgan ma'lumotlar bo'yicha faol foydalanuvchi topilmadi.",
     'washer_login_forbidden' => 'Yuvuvchi (Washer) hisobi bilan tizimga kirish taqiqlangan.',
+    'logged_in_elsewhere' => 'Hisobingizga boshqa qurilmadan kirildi.',
 ];

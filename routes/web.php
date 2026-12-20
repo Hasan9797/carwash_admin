@@ -29,6 +29,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+Route::get('/session/check', fn () => response()->noContent())->middleware('auth')->name('session.check');
 Route::post('/theme', [ThemeController::class, 'update'])->middleware('auth')->name('theme.update');
 
 // Protected Panel Routes (Faqat tizimga kirgan Admin va Operatorlar)

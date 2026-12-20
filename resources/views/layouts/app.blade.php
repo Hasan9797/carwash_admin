@@ -282,6 +282,38 @@
     <!-- Global Delete Confirm Modal (Alpine.js) -->
     <x-confirm-modal />
 
+    @auth
+        <!-- Hisobga boshqa qurilmadan kirilsa, ochiq turgan sahifani login'ga qaytarish -->
+        <script>
+            (function() {
+                const idleLimit = @json((int) config('session.lifetime') * 60 * 1000);
+                let lastActivity = Date.now();
+                ['pointerdown', 'keydown', 'scroll'].forEach((name) => {
+                    window.addEventListener(name, () => { lastActivity = Date.now(); }, { passive: true });
+                });
+
+                async function checkSession() {
+                    // Faol bo'lmagan sahifa sessiya muddatini cheksiz uzaytirmasligi kerak
+                    if (Date.now() - lastActivity > idleLimit) return;
+
+                    try {
+                        const response = await fetch(@json(route('session.check', [], false)), { headers: { Accept: 'application/json' } });
+                        if (response.status === 401) {
+                            window.location.href = @json(route('login', [], false));
+                        }
+                    } catch (error) {
+                        // Tarmoq uzilsa, keyingi tekshiruvda qayta uriniladi
+                    }
+                }
+
+                setInterval(checkSession, 10000);
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) checkSession();
+                });
+            })();
+        </script>
+    @endauth
+
     @stack('scripts')
 </body>
 </html>
