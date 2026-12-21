@@ -59,10 +59,6 @@ class CategoryService
                 : (is_string($data['description']) ? trim($data['description']) : null);
         }
 
-        if (array_key_exists('order_end_date', $data)) {
-            $payload['order_end_date'] = (int) ($data['order_end_date'] ?? Category::DEFAULT_DURATION_MINUTES);
-        }
-
         return $this->categoryRepository->create($payload);
     }
 
@@ -93,10 +89,6 @@ class CategoryService
             $payload['description'] = is_array($data['description'])
                 ? array_map(fn ($v) => trim((string) $v), $data['description'])
                 : (is_string($data['description']) ? trim($data['description']) : null);
-        }
-
-        if (array_key_exists('order_end_date', $data)) {
-            $payload['order_end_date'] = (int) ($data['order_end_date'] ?? Category::DEFAULT_DURATION_MINUTES);
         }
 
         return $this->categoryRepository->update($id, $payload);

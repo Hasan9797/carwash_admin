@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,29 +23,20 @@ class Order extends Model
         'washer_phone',
         'region_id',
         'price',
-        'status',
-        'started_at',
-        'finished_at',
     ];
 
     /**
-     * Shu raqamga yangi zakaz ochishga to'sqinlik qiladigan zakazlar: jarayondagilar
-     * va bugun ochilib, hali boshlanmaganlar.
+     * Shu raqamga yangi zakaz ochishga to'sqinlik qiladigan zakazlar: yaqinda ochilganlar.
+     * Ikki operator yoki ikki marta bosish bitta mashinani ikki marta yozib qo'ymasligi uchun.
      */
     public function scopeBlocking(Builder $query): void
     {
-        $query->where(fn (Builder $q) => $q
-            ->where('status', OrderStatus::IN_PROGRESS)
-            ->orWhere(fn (Builder $new) => $new
-                ->where('status', OrderStatus::NEW)
-                ->where('created_at', '>=', today())));
+        $query->where('created_at', '>=', now()->subMinutes((int) config('services.camera.ordered_ttl_minutes')));
     }
 
     public function blockingMessage(): string
     {
-        $key = $this->status === OrderStatus::NEW ? 'orders.plate_has_unstarted_order' : 'orders.plate_has_active_order';
-
-        return __($key, ['plate' => $this->plate_number, 'id' => $this->id]);
+        return __('orders.plate_recently_ordered', ['plate' => $this->plate_number, 'id' => $this->id]);
     }
 
     public function getWasherDisplayNameAttribute(): string
@@ -65,9 +55,6 @@ class Order extends Model
     {
         return [
             'price' => 'decimal:2',
-            'status' => OrderStatus::class,
-            'started_at' => 'datetime',
-            'finished_at' => 'datetime',
         ];
     }
 

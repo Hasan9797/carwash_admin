@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\DTO\ReportFilterDTO;
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Category;
@@ -84,8 +83,6 @@ test('category report title selects localized column at database query level', f
         'operator_id' => $this->admin->id,
         'washer_id' => $this->admin->id,
         'price' => 60000,
-        'status' => OrderStatus::DONE->value,
-        'finished_at' => now(),
     ]);
 
     $orderRepo = app(OrderRepositoryInterface::class);

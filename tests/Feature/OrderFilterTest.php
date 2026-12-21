@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
@@ -36,7 +35,6 @@ test('orders page filters by date range and single date and combines filters wit
         'operator_id' => $this->operator1->id,
         'washer_id' => $this->washer1->id,
         'category_id' => $this->catStd->id,
-        'status' => OrderStatus::DONE,
         'created_at' => Carbon::yesterday()->setHour(14),
     ]);
 
@@ -48,7 +46,6 @@ test('orders page filters by date range and single date and combines filters wit
             'operator_id' => $this->operator1->id,
             'washer_id' => $this->washer1->id,
             'category_id' => $this->catVip->id,
-            'status' => OrderStatus::DONE,
             'created_at' => Carbon::today()->setHour(10)->setMinute($i),
         ]);
     }
@@ -60,7 +57,6 @@ test('orders page filters by date range and single date and combines filters wit
         'operator_id' => $this->operator2->id,
         'washer_id' => $this->washer2->id,
         'category_id' => $this->catVip->id,
-        'status' => OrderStatus::NEW,
         'created_at' => Carbon::today()->subDays(3)->setHour(12),
     ]);
 
@@ -79,7 +75,6 @@ test('orders page filters by date range and single date and combines filters wit
     // 2. Sana oralig'i + region_id + status kombinatsiyasi va pagination query string saqlanishi
     $combo = $this->actingAs($this->admin)->get(route('orders.index', [
         'region_id' => $this->region1->id,
-        'status' => OrderStatus::DONE->value,
         'date_from' => $threeDaysAgo,
         'date_to' => $today,
     ]));
@@ -94,7 +89,6 @@ test('orders page filters by date range and single date and combines filters wit
     // 3. 2-sahifaga o'tganda filtr saqlanadi
     $page2 = $this->actingAs($this->admin)->get(route('orders.index', [
         'region_id' => $this->region1->id,
-        'status' => OrderStatus::DONE->value,
         'date_from' => $threeDaysAgo,
         'date_to' => $today,
         'page' => 2,

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\DTO\OrderCreateDTO;
 use App\DTO\ReportFilterDTO;
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Category;
@@ -85,7 +84,6 @@ test('washer with orders can be deleted and order washer_id becomes null while s
         'washer_phone' => $this->washer->phone,
         'region_id' => $this->region->id,
         'price' => $this->category->price,
-        'status' => OrderStatus::DONE,
     ]);
 
     $response = $this->actingAs($this->admin)->delete(route('users.destroy', $this->washer->id));
@@ -117,7 +115,6 @@ test('order list and car detail views render safely with deleted washer', functi
         'washer_phone' => '+998909998877',
         'region_id' => $this->region->id,
         'price' => $this->category->price,
-        'status' => OrderStatus::DONE,
     ]);
     $car->update(['order_id' => $order->id]);
 
@@ -140,7 +137,6 @@ test('washer report includes deleted washer orders via snapshot name', function 
         'washer_phone' => '+998900001122',
         'region_id' => $this->region->id,
         'price' => 70000,
-        'status' => OrderStatus::DONE,
     ]);
 
     $orderRepo = app(OrderRepositoryInterface::class);

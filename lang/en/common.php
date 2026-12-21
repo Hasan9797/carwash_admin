@@ -37,7 +37,6 @@ return [
     'all_branches' => 'All branches',
     'all_services' => 'All services',
     'all_washers' => 'All washers',
-    'all_statuses' => 'All statuses',
     'export_excel' => 'Export to Excel',
     'filter' => 'Filter',
     'active' => 'Active',
@@ -79,7 +78,5 @@ return [
     'region_cannot_delete' => 'Could not delete branch.',
     'region_cannot_delete_has_relations' => 'Cannot delete branch because it has linked staff or orders.',
 
-    'order_created' => 'Order (#:id) created successfully.',
-    'order_status_updated' => 'Order status updated successfully.',
-    'order_status_failed' => 'Order not found or status was not updated.',
+    'order_created' => 'Order (#:id) accepted.',
 ];

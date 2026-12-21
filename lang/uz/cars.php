@@ -17,7 +17,7 @@ return [
     'unknown' => "Noma'lum",
     'no_image' => 'Rasm yo\'q',
     'view_image' => "Rasmni ko'rish",
-    'order_status' => 'Zakaz holati',
+    'order' => 'Zakaz',
     'no_order' => 'Zakaz berilmagan',
     'open_order_btn' => 'Zakaz ochish',
     'view_details' => 'Batafsil',

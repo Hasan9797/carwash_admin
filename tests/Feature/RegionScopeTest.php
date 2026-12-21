@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use App\Models\Car;
 use App\Models\Category;
 use App\Models\Order;
@@ -16,7 +15,7 @@ beforeEach(function () {
     $this->admin = User::factory()->admin()->create();
 
     foreach ([[$this->region, 10000], [$this->otherRegion, 20000]] as [$region, $price]) {
-        Order::factory()->create(['region_id' => $region->id, 'price' => $price, 'status' => OrderStatus::DONE, 'finished_at' => now()]);
+        Order::factory()->create(['region_id' => $region->id, 'price' => $price]);
     }
 });
 
@@ -25,7 +24,7 @@ test('dashboard totals cover only the operator region, and everything for admin'
         ->assertViewHas('stats', fn (array $stats) => $stats['total_amount_done'] === 30000.0);
 
     $this->actingAs($this->operator)->get(route('dashboard'))
-        ->assertViewHas('stats', fn (array $stats) => $stats['total_amount_done'] === 10000.0 && $stats['total_orders_count'] === 1);
+        ->assertViewHas('stats', fn (array $stats) => $stats['total_amount_done'] === 10000.0 && $stats['today_washed_count'] === 1);
 });
 
 test('operator cannot widen a report to another region', function (string $route) {

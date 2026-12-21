@@ -6,7 +6,6 @@ namespace App\Repositories\Eloquent;
 
 use App\DTO\OrderFilterDTO;
 use App\DTO\ReportFilterDTO;
-use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use Carbon\Carbon;
@@ -24,7 +23,6 @@ class OrderRepository implements OrderRepositoryInterface
                 $term = trim((string) $filter->search);
                 $q->whereLike('plate_number', "%{$term}%");
             })
-            ->when($filter->status !== null, fn ($q) => $q->where('status', $filter->status->value))
             ->when(! empty($filter->dateFrom), fn ($q) => $q->whereDate('created_at', '>=', $filter->dateFrom))
             ->when(! empty($filter->dateTo), fn ($q) => $q->whereDate('created_at', '<=', $filter->dateTo))
             ->when(! empty($filter->categoryId), fn ($q) => $q->where('category_id', $filter->categoryId))
@@ -47,75 +45,18 @@ class OrderRepository implements OrderRepositoryInterface
         return Order::create($data);
     }
 
-    public function updateStatus(int $id, OrderStatus $status): bool
-    {
-        $order = Order::query()->find($id);
-        if (! $order) {
-            return false;
-        }
-
-        $updates = ['status' => $status];
-
-        if ($status === OrderStatus::IN_PROGRESS && $order->started_at === null) {
-            $updates['started_at'] = Carbon::now();
-        } elseif ($status === OrderStatus::DONE && $order->finished_at === null) {
-            $updates['finished_at'] = Carbon::now();
-            if ($order->started_at === null) {
-                $updates['started_at'] = Carbon::now();
-            }
-        }
-
-        return (bool) $order->update($updates);
-    }
-
-    public function getStartedInProgress(): Collection
+    public function countToday(?int $regionId = null): int
     {
         return Order::query()
-            ->with('category')
-            ->where('status', OrderStatus::IN_PROGRESS)
-            ->whereNotNull('started_at')
-            ->get();
-    }
-
-    public function countTodayWashed(?int $regionId = null): int
-    {
-        [$start, $end] = $this->todayBounds();
-
-        return Order::query()
-            ->where('status', OrderStatus::DONE->value)
-            ->whereBetween('finished_at', [$start, $end])
+            ->whereBetween('created_at', $this->todayBounds())
             ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->count();
     }
 
-    public function countAll(?int $regionId = null): int
+    public function totalAmountToday(?int $regionId = null): float
     {
-        [$start, $end] = $this->todayBounds();
-
-        return Order::query()
-            ->whereBetween('created_at', [$start, $end])
-            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
-            ->count();
-    }
-
-    public function countDone(?int $regionId = null): int
-    {
-        [$start, $end] = $this->todayBounds();
-
-        return Order::query()
-            ->where('status', OrderStatus::DONE->value)
-            ->whereBetween('created_at', [$start, $end])
-            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
-            ->count();
-    }
-
-    public function totalAmountDone(?int $regionId = null): float
-    {
-        [$start, $end] = $this->todayBounds();
-
         return (float) Order::query()
-            ->where('status', OrderStatus::DONE->value)
-            ->whereBetween('created_at', [$start, $end])
+            ->whereBetween('created_at', $this->todayBounds())
             ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->sum('price');
     }
@@ -131,15 +72,14 @@ class OrderRepository implements OrderRepositoryInterface
         return [$today->copy()->startOfDay(), $today->copy()->endOfDay()];
     }
 
-    public function getWeeklyCompletedOrders(?int $regionId = null): array
+    public function getWeeklyOrders(?int $regionId = null): array
     {
         $startDate = Carbon::today()->subDays(6)->startOfDay();
         $endDate = Carbon::today()->endOfDay();
 
         $records = Order::query()
-            ->selectRaw('DATE(finished_at) as wash_date, COUNT(*) as count')
-            ->where('status', OrderStatus::DONE->value)
-            ->whereBetween('finished_at', [$startDate, $endDate])
+            ->selectRaw('DATE(created_at) as wash_date, COUNT(*) as count')
+            ->whereBetween('created_at', [$startDate, $endDate])
             ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
             ->groupBy('wash_date')
             ->pluck('count', 'wash_date')
@@ -178,8 +118,7 @@ class OrderRepository implements OrderRepositoryInterface
                 DB::raw('COUNT(orders.id) as orders_count'),
                 DB::raw('COALESCE(SUM(orders.price), 0) as total_amount'),
                 DB::raw('COALESCE(AVG(orders.price), 0) as average_amount'),
-            ])
-            ->where('orders.status', OrderStatus::DONE->value);
+            ]);
 
         $this->applyReportFilters($query, $filter);
 
@@ -205,8 +144,7 @@ class OrderRepository implements OrderRepositoryInterface
                 DB::raw('COUNT(orders.id) as orders_count'),
                 DB::raw('COALESCE(SUM(orders.price), 0) as total_amount'),
                 DB::raw('COALESCE(AVG(orders.price), 0) as average_amount'),
-            ])
-            ->where('orders.status', OrderStatus::DONE->value);
+            ]);
 
         $this->applyReportFilters($query, $filter);
 
@@ -234,8 +172,7 @@ class OrderRepository implements OrderRepositoryInterface
                 DB::raw('COUNT(orders.id) as orders_count'),
                 DB::raw('COALESCE(SUM(orders.price), 0) as total_amount'),
                 DB::raw('COALESCE(AVG(orders.price), 0) as average_amount'),
-            ])
-            ->where('orders.status', OrderStatus::DONE->value);
+            ]);
 
         $this->applyReportFilters($query, $filter);
 
@@ -263,8 +200,7 @@ class OrderRepository implements OrderRepositoryInterface
                 DB::raw('COUNT(orders.id) as orders_count'),
                 DB::raw('COALESCE(SUM(orders.price), 0) as total_amount'),
                 DB::raw('COALESCE(AVG(orders.price), 0) as average_amount'),
-            ])
-            ->where('orders.status', OrderStatus::DONE->value);
+            ]);
 
         $this->applyReportFilters($query, $filter);
 

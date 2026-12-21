@@ -31,23 +31,9 @@
         </div>
     </div>
 
-    <!-- 6 ta Asosiy ko'rsatkich kartalari -->
+    <!-- Asosiy ko'rsatkich kartalari -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <!-- 1. Barcha zakazlar soni -->
-        <x-stat-card 
-            :title="__('dashboard.total_orders')" 
-            :value="$stats['total_orders_count'] . ' ' . __('dashboard.pcs')"
-            color="primary"
-            :subtext="__('dashboard.total_orders_subtext', ['count' => $stats['done_orders_count'] ?? 0])"
-        >
-            <x-slot name="icon">
-                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                </svg>
-            </x-slot>
-        </x-stat-card>
-
-        <!-- 2. Bugun yuvilgan mashinalar -->
+        <!-- 1. Bugun yuvilgan mashinalar -->
         <x-stat-card 
             :title="__('dashboard.today_orders')" 
             :value="$stats['today_washed_count'] . ' ' . __('dashboard.pcs')"
@@ -61,7 +47,7 @@
             </x-slot>
         </x-stat-card>
 
-        <!-- 3. Umumiy tushum (Done) -->
+        <!-- 2. Umumiy tushum (bugun) -->
         <x-stat-card 
             :title="__('dashboard.total_revenue')" 
             :value="format_money($stats['total_amount_done'])"
@@ -75,7 +61,7 @@
             </x-slot>
         </x-stat-card>
 
-        <!-- 4. Yuvuvchi xodimlar soni -->
+        <!-- 3. Yuvuvchi xodimlar soni -->
         <x-stat-card 
             :title="__('dashboard.active_washers')" 
             :value="$stats['washers_count'] . ' ' . __('dashboard.persons')"
@@ -89,7 +75,7 @@
             </x-slot>
         </x-stat-card>
 
-        <!-- 5. Operatorlar soni -->
+        <!-- 4. Operatorlar soni -->
         <x-stat-card 
             :title="__('dashboard.operators_count')" 
             :value="$stats['operators_count'] . ' ' . __('dashboard.persons')"
@@ -103,15 +89,17 @@
             </x-slot>
         </x-stat-card>
 
-        <!-- 6. Tushum taqsimoti (Hodimlar ulushi va Qolgan foyda) -->
-        <x-revenue-split-card
-            :percent="$stats['washer_share_percent']"
-            :washers-share="$stats['washers_share']"
-            :owner-profit="$stats['owner_profit']"
-            :washers-label="__('dashboard.washers_share')"
-            :owner-label="__('dashboard.owner_profit')"
-            color="warning"
-        />
+        <!-- 5. Tushum taqsimoti (Hodimlar ulushi va Qolgan foyda) -->
+        <div class="sm:col-span-2">
+            <x-revenue-split-card
+                :percent="$stats['washer_share_percent']"
+                :washers-share="$stats['washers_share']"
+                :owner-profit="$stats['owner_profit']"
+                :washers-label="__('dashboard.washers_share')"
+                :owner-label="__('dashboard.owner_profit')"
+                color="warning"
+            />
+        </div>
     </div>
 
     <!-- Grafik: Oxirgi 7 kunlik yuvilgan mashinalar dinamikasi -->

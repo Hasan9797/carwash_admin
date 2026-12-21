@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\OrderStatus;
 use App\Http\Controllers\Concerns\NormalizesPlateSearch;
-use App\Models\Order;
 use App\Services\CarService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,19 +22,11 @@ class CarController extends Controller
         $search = $this->normalizePlateSearch($request);
         $regionId = $request->user()->scopedRegionId();
         $cars = $this->carService->paginate($search, 15, $regionId, $request->user()->isOperator());
-        $activeOrdersByPlate = Order::query()
-            ->whereIn('status', [OrderStatus::NEW->value, OrderStatus::IN_PROGRESS->value])
-            ->when($regionId !== null, fn ($q) => $q->where('region_id', $regionId))
-            ->orderByDesc('id')
-            ->get()
-            ->unique('plate_number')
-            ->keyBy('plate_number');
 
         return view('cars.index', [
             'cars' => $cars,
             'pendingCars' => $cars->onFirstPage() ? $this->carService->getPendingForList($regionId, $search) : [],
             'search' => $search,
-            'activeOrdersByPlate' => $activeOrdersByPlate,
         ]);
     }
 

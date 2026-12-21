@@ -6,16 +6,15 @@ namespace App\Services;
 
 use App\DTO\OrderCreateDTO;
 use App\DTO\OrderFilterDTO;
-use App\Enums\OrderStatus;
 use App\Models\Car;
 use App\Models\Order;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Repositories\Contracts\UserRepositoryInterface;
+use App\Services\Telegram\TelegramOrderNotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 class OrderService
@@ -26,6 +25,7 @@ class OrderService
         protected DashboardService $dashboardService,
         protected UserRepositoryInterface $userRepository,
         protected CarService $carService,
+        protected TelegramOrderNotificationService $orderNotifications,
     ) {}
 
     public function paginate(OrderFilterDTO $filter): LengthAwarePaginator
@@ -49,7 +49,7 @@ class OrderService
         $washer = $this->userRepository->findById($dto->washerId);
 
         // Lock: ikki operator bitta mashinaga bir vaqtda zakaz ochib qo'ymasligi uchun
-        return Cache::lock("order_plate:{$normalizedPlate}", 10)->block(5, function () use ($dto, $category, $washer, $normalizedPlate): Order {
+        $order = Cache::lock("order_plate:{$normalizedPlate}", 10)->block(5, function () use ($dto, $category, $washer, $normalizedPlate): Order {
             $order = DB::transaction(function () use ($dto, $category, $washer, $normalizedPlate): Order {
                 $blockingOrder = Order::query()->blocking()->where('plate_number', $normalizedPlate)->first();
 
@@ -66,9 +66,6 @@ class OrderService
                     'washer_phone' => $washer?->phone,
                     'region_id' => $dto->regionId,
                     'price' => $category->price,
-                    'status' => OrderStatus::NEW,
-                    'started_at' => null,
-                    'finished_at' => null,
                 ]);
 
                 $this->carService->createForOrder($order);
@@ -81,43 +78,10 @@ class OrderService
 
             return $order;
         });
-    }
 
-    /**
-     * Kategoriyadagi `order_end_date` (daqiqa) o'tgan jarayondagi zakazlarni yakunlaydi.
-     */
-    public function completeExpired(): int
-    {
-        return $this->orderRepository->getStartedInProgress()
-            ->filter(fn (Order $order): bool => $order->started_at->copy()->addMinutes($order->category->order_end_date)->lte(now()))
-            ->filter(fn (Order $order): bool => $this->updateStatus($order->id, OrderStatus::DONE))
-            ->count();
-    }
+        // Javob foydalanuvchiga qaytgandan keyin yuboriladi: Telegram sekin bo'lsa ham forma kechikmaydi
+        dispatch(fn () => rescue(fn () => $this->orderNotifications->notifyCreated($order)))->afterResponse();
 
-    public function updateStatus(int $id, OrderStatus $status): bool
-    {
-        $order = $this->orderRepository->findById($id);
-        if (! $order) {
-            return false;
-        }
-
-        if (! $order->status->canTransitionTo($status)) {
-            Log::warning('Noto\'g\'ri status o\'tishi rad etildi', [
-                'order_id' => $id,
-                'current_status' => $order->status->value,
-                'attempted_status' => $status->value,
-            ]);
-
-            return false;
-        }
-
-        return DB::transaction(function () use ($id, $status, $order) {
-            $updated = $this->orderRepository->updateStatus($id, $status);
-            if ($updated) {
-                $this->dashboardService->clearCache($order->region_id);
-            }
-
-            return $updated;
-        });
+        return $order;
     }
 }

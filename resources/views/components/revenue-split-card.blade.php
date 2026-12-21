@@ -24,7 +24,7 @@
             <p class="text-lg font-bold text-content">{{ format_money($washersShare) }}</p>
         </div>
         <div class="pt-2 border-t border-border/60">
-            <p class="text-xs font-medium uppercase tracking-wider text-muted">{{ $ownerLabel }}</p>
+            <p class="text-xs font-medium uppercase tracking-wider text-muted">{{ $ownerLabel }} ({{ 100 - $percent }}%)</p>
             <p class="text-lg font-bold text-success">{{ format_money($ownerProfit) }}</p>
         </div>
     </div>

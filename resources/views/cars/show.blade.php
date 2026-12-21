@@ -59,7 +59,6 @@
                     <th class="px-4 py-3">{{ __('common.price') }}</th>
                     <th class="px-4 py-3">{{ __('orders.operator') }}</th>
                     <th class="px-4 py-3">{{ __('orders.washer') }}</th>
-                    <th class="px-4 py-3">{{ __('common.status') }}</th>
                     <th class="px-4 py-3">{{ __('common.date') }}</th>
                 </x-slot>
 
@@ -70,11 +69,6 @@
                         <td class="px-4 py-3 font-semibold text-content">{{ format_money($ord->price) }}</td>
                         <td class="px-4 py-3 text-xs text-muted">{{ $ord->operator->name }}</td>
                         <td class="px-4 py-3 text-xs text-muted">{{ $ord->washer?->name ?? $ord->washer_name ?? '—' }}</td>
-                        <td class="px-4 py-3">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border {{ $ord->status->badgeClass() }}">
-                                {{ $ord->status->label() }}
-                            </span>
-                        </td>
                         <td class="px-4 py-3 text-xs text-muted">{{ format_datetime($ord->created_at) }}</td>
                     </tr>
                 @endforeach

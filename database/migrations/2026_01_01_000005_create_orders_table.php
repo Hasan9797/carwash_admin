@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -21,13 +20,9 @@ return new class extends Migration
             $table->unsignedBigInteger('washer_phone')->nullable();
             $table->foreignId('region_id')->constrained('regions')->restrictOnDelete();
             $table->decimal('price', 12, 2);
-            $table->unsignedTinyInteger('status')->default(OrderStatus::NEW->value);
-            $table->timestamp('started_at')->nullable();
-            $table->timestamp('finished_at')->nullable();
             $table->timestamps();
 
             $table->index('plate_number');
-            $table->index('status');
             $table->index('created_at');
             $table->index('operator_id');
             $table->index('washer_id');

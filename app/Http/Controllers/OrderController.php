@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\DTO\OrderFilterDTO;
-use App\Enums\OrderStatus;
 use App\Http\Controllers\Concerns\NormalizesPlateSearch;
 use App\Http\Requests\OrderCreateRequest;
-use App\Http\Requests\OrderStatusUpdateRequest;
 use App\Models\Car;
 use App\Models\User;
 use App\Services\CarService;
@@ -36,16 +34,6 @@ class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $statusInput = $request->input('status');
-        $status = null;
-        if ($statusInput !== null && $statusInput !== '') {
-            if (is_numeric($statusInput)) {
-                $status = OrderStatus::tryFrom((int) $statusInput);
-            } else {
-                $status = OrderStatus::fromName((string) $statusInput);
-            }
-        }
-
         $actor = $this->currentActor($request);
         $isOperator = $actor?->isOperator() ?? false;
         $regionId = $isOperator
@@ -55,7 +43,6 @@ class OrderController extends Controller
 
         $filter = new OrderFilterDTO(
             search: $this->normalizePlateSearch($request),
-            status: $status,
             dateFrom: $request->input('date_from'),
             dateTo: $request->input('date_to'),
             categoryId: $request->filled('category_id') ? (int) $request->input('category_id') : null,
@@ -77,7 +64,6 @@ class OrderController extends Controller
             'categories' => $categories,
             'washers' => $washers,
             'regions' => $regions,
-            'statuses' => OrderStatus::cases(),
             'filter' => $filter,
         ]);
     }
@@ -127,27 +113,6 @@ class OrderController extends Controller
         }
 
         return redirect()->route('orders.index')->with('success', __('common.order_created', ['id' => $order->id]));
-    }
-
-    public function updateStatus(OrderStatusUpdateRequest $request, int $id): RedirectResponse
-    {
-        $actor = $this->currentActor($request);
-        if (! $actor?->isOperator()) {
-            abort(403, "Faqat operatorlar zakas holatini o'zgartirishi mumkin.");
-        }
-
-        $order = $this->orderService->getById($id);
-        if ($order && (! $actor->region_id || $order->region_id !== $actor->region_id)) {
-            abort(403, "Operator faqat o'z filialidagi zakaslar holatini o'zgartirishi mumkin.");
-        }
-
-        $updated = $this->orderService->updateStatus($id, $request->getStatus());
-
-        if (! $updated) {
-            return back()->with('error', __('common.order_status_failed'));
-        }
-
-        return back()->with('success', __('common.order_status_updated'));
     }
 
     protected function currentActor(Request $request): ?User

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Enums\OrderStatus;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
@@ -20,10 +19,7 @@ class OrderFactory extends Factory
 
     public function definition(): array
     {
-        $status = fake()->randomElement(OrderStatus::cases());
         $category = Category::factory()->create();
-        $startedAt = $status !== OrderStatus::NEW ? fake()->dateTimeBetween('-7 days', 'now') : null;
-        $finishedAt = $status === OrderStatus::DONE ? (clone $startedAt)->modify('+40 minutes') : null;
 
         return [
             'plate_number' => '01'.fake()->numerify('###').strtoupper(fake()->lexify('???')),
@@ -32,9 +28,6 @@ class OrderFactory extends Factory
             'washer_id' => User::factory()->washer(),
             'region_id' => Region::factory(),
             'price' => $category->price,
-            'status' => $status,
-            'started_at' => $startedAt,
-            'finished_at' => $finishedAt,
         ];
     }
 }

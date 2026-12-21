@@ -28,8 +28,6 @@ class DashboardService
      * @return array{
      *     operators_count: int,
      *     washers_count: int,
-     *     total_orders_count: int,
-     *     done_orders_count: int,
      *     today_washed_count: int,
      *     total_amount_done: float,
      *     washer_share_percent: int,
@@ -49,16 +47,14 @@ class DashboardService
         }
 
         return Cache::remember($key, self::CACHE_TTL_SECONDS, function () use ($todayDate, $regionId): array {
-            $totalAmountDone = $this->orderRepository->totalAmountDone($regionId);
+            $totalAmountDone = $this->orderRepository->totalAmountToday($regionId);
             $split = $this->reportService->calculateRevenueSplit($totalAmountDone);
 
             return [
                 'stats_date' => $todayDate,
                 'operators_count' => $this->userRepository->countByRole(UserRole::OPERATOR, $regionId),
                 'washers_count' => $this->userRepository->countByRole(UserRole::WASHER, $regionId),
-                'total_orders_count' => $this->orderRepository->countAll($regionId),
-                'done_orders_count' => $this->orderRepository->countDone($regionId),
-                'today_washed_count' => $this->orderRepository->countTodayWashed($regionId),
+                'today_washed_count' => $this->orderRepository->countToday($regionId),
                 'total_amount_done' => $totalAmountDone,
                 'washer_share_percent' => $split['washer_share_percent'],
                 'washers_share' => $split['washers_share'],
@@ -75,7 +71,7 @@ class DashboardService
         $key = $this->cacheKey(self::CACHE_KEY_CHART, $regionId);
 
         return Cache::remember($key, self::CACHE_TTL_SECONDS, function () use ($regionId): array {
-            return $this->orderRepository->getWeeklyCompletedOrders($regionId);
+            return $this->orderRepository->getWeeklyOrders($regionId);
         });
     }
 

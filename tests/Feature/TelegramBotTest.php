@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\DTO\OrderCreateDTO;
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\Order;
@@ -156,7 +155,6 @@ test('operators and washers cannot access admin bot features or finish orders', 
         'washer_name' => $this->washer->name,
         'region_id' => $this->region->id,
         'price' => $this->category->price,
-        'status' => OrderStatus::IN_PROGRESS,
     ]);
 
     $handler = app(TelegramBotHandler::class);
@@ -187,8 +185,6 @@ test('operators and washers cannot access admin bot features or finish orders', 
             ],
         ],
     ]);
-
-    expect($order->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'sendMessage')
@@ -539,7 +535,7 @@ test('admin can view staff and regions lists', function () {
         && str_contains($r['text'], 'Chilonzor filiali'));
 });
 
-test('admin report shows region blocks with done pending cancelled counts and total sum', function () {
+test('admin report shows region blocks with order counts and total sum', function () {
     Http::fake([
         'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 20]], 200),
     ]);
@@ -553,8 +549,6 @@ test('admin report shows region blocks with done pending cancelled counts and to
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100000,
-        'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now($tz),
     ]);
 
     Order::create([
@@ -564,7 +558,6 @@ test('admin report shows region blocks with done pending cancelled counts and to
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100000,
-        'status' => OrderStatus::NEW,
     ]);
 
     Order::create([
@@ -574,7 +567,6 @@ test('admin report shows region blocks with done pending cancelled counts and to
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100000,
-        'status' => OrderStatus::CANCELLED,
     ]);
 
     $handler = app(TelegramBotHandler::class);
@@ -598,11 +590,10 @@ test('admin report shows region blocks with done pending cancelled counts and to
             && str_contains($r['text'], '📅 <i>')
             && str_contains($r['text'], '━━━━━━━━━━━━━━━━━━━━')
             && str_contains($r['text'], '🚗 <b>VIP Yuvish</b> — <b>3 ta</b>')
-            && str_contains($r['text'], '└ ✅ 1  •  ⏳ 1  •  ❌ 1')
             && str_contains($r['text'], '💰 <b>Jami tushum:</b>')
-            && str_contains($r['text'], '<code>100 000 so\'m</code>')
-            && str_contains($r['text'], '👷 <b>Hodimlar ulushi (50%):</b> <code>50 000 so\'m</code>')
-            && str_contains($r['text'], '📈 <b>Qolgan foyda:</b> <code>50 000 so\'m</code>');
+            && str_contains($r['text'], '<code>300 000 so\'m</code>')
+            && str_contains($r['text'], '👷 <b>Hodimlar ulushi (40%):</b> <code>120 000 so\'m</code>')
+            && str_contains($r['text'], '📈 <b>Qolgan foyda (60%):</b> <code>180 000 so\'m</code>');
     });
     Http::assertNotSent(fn ($r) => str_contains($r->url(), 'sendMessage'));
 });
@@ -810,7 +801,6 @@ test('telegram report keeps full service names and escapes dynamic text', functi
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100000,
-        'status' => OrderStatus::NEW,
     ]);
 
     $today = Carbon::today(config('app.timezone'));
@@ -834,8 +824,6 @@ test('telegram report uses the configured report revenue split and rounding', fu
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100001,
-        'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now(config('app.timezone')),
     ]);
 
     $today = Carbon::today(config('app.timezone'));
@@ -846,7 +834,7 @@ test('telegram report uses the configured report revenue split and rounding', fu
     )[0];
 
     expect(str_contains($block, '👷 <b>Hodimlar ulushi (40%):</b> <code>40 000 so\'m</code>'))->toBeTrue()
-        ->and(str_contains($block, '📈 <b>Qolgan foyda:</b> <code>60 001 so\'m</code>'))->toBeTrue();
+        ->and(str_contains($block, '📈 <b>Qolgan foyda (60%):</b> <code>60 001 so\'m</code>'))->toBeTrue();
 });
 
 test('admin inline calendar validates range then edits the calendar into the report', function () {
@@ -952,8 +940,6 @@ test('daily report command sends only to active Telegram-authorized admins', fun
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => 100000,
-        'status' => OrderStatus::DONE,
-        'finished_at' => Carbon::now(config('app.timezone')),
     ]);
 
     $this->artisan('telegram:send-daily-report')->assertSuccessful();
@@ -1003,4 +989,70 @@ test('webhook endpoint accepts requests with valid secret token', function () {
 
     $response->assertOk()
         ->assertJson(['ok' => true]);
+});
+
+test('a created order is sent to telegram-allowed admins only', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $this->actingAs($this->operator)->post(route('orders.store'), [
+        'plate_number' => '01N777NN',
+        'category_id' => $this->category->id,
+        'washer_id' => $this->washer->id,
+    ])->assertRedirect(route('orders.index'));
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendMessage')
+        && (string) $r['chat_id'] === '111222333'
+        && str_contains($r['text'], 'Zakaz qabul qilindi')
+        && str_contains($r['text'], '01N777NN')
+        && str_contains($r['text'], 'Yunusobod filiali')
+        && str_contains($r['text'], 'VIP Yuvish')
+        && str_contains($r['text'], '100 000 so&#039;m'));
+});
+
+test('an order is still saved when telegram is unreachable', function () {
+    Http::fake(fn () => throw new RuntimeException('Telegram is down'));
+
+    $this->actingAs($this->operator)->post(route('orders.store'), [
+        'plate_number' => '01N888NN',
+        'category_id' => $this->category->id,
+        'washer_id' => $this->washer->id,
+    ])->assertRedirect(route('orders.index'));
+
+    expect(Order::sole()->plate_number)->toBe('01N888NN');
+});
+
+test('bot answers only the admin who asked, not the other admins', function () {
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 40]], 200),
+    ]);
+
+    User::create([
+        'name' => 'Second Admin',
+        'email' => 'second_admin@example.com',
+        'password' => bcrypt('password'),
+        'role' => UserRole::ADMIN,
+        'chat_id' => '555000555',
+        'is_active' => true,
+        'telegram_allowed' => true,
+    ]);
+
+    $handler = app(TelegramBotHandler::class);
+
+    foreach (['/start', '📊 Hisobotlar', '👥 Hodimlar', '🏢 Filiallar'] as $text) {
+        $handler->handleUpdate(['message' => ['chat' => ['id' => 111222333], 'text' => $text]]);
+    }
+
+    $handler->handleUpdate(['callback_query' => [
+        'id' => 'cb_private_report',
+        'from' => ['id' => 111222333],
+        'data' => 'rep:period:all:0:daily',
+        'message' => ['chat' => ['id' => 111222333], 'message_id' => 40],
+    ]]);
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'editMessageText')
+        && str_contains($request['text'], 'KUNLIK HISOBOT'));
+    Http::assertNotSent(fn ($request) => (string) ($request['chat_id'] ?? '') === '555000555');
 });

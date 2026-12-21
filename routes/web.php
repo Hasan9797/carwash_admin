@@ -43,7 +43,6 @@ Route::middleware(['auth', 'role:admin,operator'])->group(function () {
         Route::get('/orders/create', [OrderController::class, 'create'])->name('orders.create');
         Route::get('/orders/pending-cars', [OrderController::class, 'pendingCars'])->name('orders.pending-cars');
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
-        Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
     });
 
     // Kameradan o'tgan mashinalar ro'yxati va tafsiloti

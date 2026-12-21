@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'list_title' => 'Список заказов',
-    'list_subtitle' => 'Отслеживание и управление заказами клиентов',
+    'list_subtitle' => 'Отслеживание заказов клиентов',
     'create_title' => 'Создать новый заказ',
     'create_subtitle' => 'Оформление заказа на авто с камеры или вручную',
     'new_order' => 'Новый заказ',
@@ -35,17 +35,11 @@ return [
     'submitting' => 'Создание...',
 
     // Actions & Table
-    'start_washing' => 'Начать',
-    'finish_washing' => 'Завершить',
-    'cancel_order' => 'Отменить',
-    'started_at' => 'Время начала',
-    'finished_at' => 'Время окончания',
     'empty_orders' => 'Заказы не найдены',
     'operator' => 'Оператор',
     'washer' => 'Мойщик',
     'branch' => 'Филиал',
     'camera_select_hint' => 'Автомобили, замеченные камерой сегодня и ещё без заказа:',
     'no_recent_camera_cars' => 'Новых авто с камеры нет. Вы можете ввести номер вручную.',
-    'plate_has_unstarted_order' => 'Для машины (:plate) уже открыт заказ #:id, но работа не начата. Сначала начните или отмените этот заказ.',
-    'plate_has_active_order' => 'Для автомобиля (:plate) уже есть активный заказ #:id.',
+    'plate_recently_ordered' => 'Для автомобиля (:plate) недавно уже принят заказ #:id.',
 ];

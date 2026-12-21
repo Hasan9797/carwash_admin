@@ -6,7 +6,6 @@ namespace App\Repositories\Contracts;
 
 use App\DTO\OrderFilterDTO;
 use App\DTO\ReportFilterDTO;
-use App\Enums\OrderStatus;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -19,22 +18,11 @@ interface OrderRepositoryInterface
 
     public function create(array $data): Order;
 
-    public function updateStatus(int $id, OrderStatus $status): bool;
+    public function countToday(?int $regionId = null): int;
 
-    /**
-     * Boshlanish vaqti ma'lum bo'lgan jarayondagi zakazlar.
-     */
-    public function getStartedInProgress(): Collection;
+    public function totalAmountToday(?int $regionId = null): float;
 
-    public function countTodayWashed(?int $regionId = null): int;
-
-    public function countAll(?int $regionId = null): int;
-
-    public function countDone(?int $regionId = null): int;
-
-    public function totalAmountDone(?int $regionId = null): float;
-
-    public function getWeeklyCompletedOrders(?int $regionId = null): array;
+    public function getWeeklyOrders(?int $regionId = null): array;
 
     public function reportByCategory(ReportFilterDTO $filter): Collection;
 

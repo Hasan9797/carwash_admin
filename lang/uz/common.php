@@ -37,7 +37,6 @@ return [
     'all_branches' => 'Barcha filiallar',
     'all_services' => 'Barcha xizmatlar',
     'all_washers' => 'Barcha yuvuvchilar',
-    'all_statuses' => 'Barcha statuslar',
     'export_excel' => 'Excel yuklab olish',
     'filter' => 'Filtrlash',
     'active' => 'Faol',
@@ -79,7 +78,5 @@ return [
     'region_cannot_delete' => "Filialni o'chirib bo'lmadi.",
     'region_cannot_delete_has_relations' => "Ushbu filialga bog'langan zakazlar yoki xodimlar mavjud bo'lgani uchun uni o'chirib bo'lmaydi.",
 
-    'order_created' => 'Zakaz (#:id) muvaffaqiyatli yaratildi.',
-    'order_status_updated' => 'Zakaz holati muvaffaqiyatli yangilandi.',
-    'order_status_failed' => "Zakaz topilmadi yoki status o'zgartirilmadi.",
+    'order_created' => 'Zakaz (#:id) qabul qilindi.',
 ];

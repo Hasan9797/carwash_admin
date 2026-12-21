@@ -89,7 +89,7 @@ test('updating other region columns keeps the cached camera ips', function () {
     expect(Cache::has(Region::CACHE_KEY_CAMERA_IPS))->toBeTrue();
 });
 
-test('new camera plate is sent to telegram-allowed admins only', function () {
+test('camera plate no longer sends a telegram notification', function () {
     config()->set('telegram.bot_token', 'test_dummy_token_12345');
     Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true], 200)]);
 
@@ -98,8 +98,7 @@ test('new camera plate is sent to telegram-allowed admins only', function () {
 
     $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])->assertCreated();
 
-    Http::assertSentCount(1);
-    Http::assertSent(fn ($request) => $request['chat_id'] === '111' && str_contains($request['text'], '01A777AA'));
+    Http::assertNothingSent();
 });
 
 test('plate that is already queued is not sent to telegram again', function () {

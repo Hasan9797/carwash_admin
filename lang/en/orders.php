@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'list_title' => 'Orders List',
-    'list_subtitle' => 'Track and manage client orders',
+    'list_subtitle' => 'Track customer orders',
     'create_title' => 'Create New Order',
     'create_subtitle' => 'Create order from camera vehicle or manually',
     'new_order' => 'New Order',
@@ -35,17 +35,11 @@ return [
     'submitting' => 'Creating...',
 
     // Actions & Table
-    'start_washing' => 'Start',
-    'finish_washing' => 'Finish',
-    'cancel_order' => 'Cancel',
-    'started_at' => 'Start Time',
-    'finished_at' => 'Finish Time',
     'empty_orders' => 'No orders found',
     'operator' => 'Operator',
     'washer' => 'Washer',
     'branch' => 'Branch',
     'camera_select_hint' => 'Cars seen by the camera today without an order:',
     'no_recent_camera_cars' => 'No new cars from camera. You can enter the license plate manually.',
-    'plate_has_unstarted_order' => 'Order #:id is already open for this car (:plate) but work has not started. Start or cancel that order first.',
-    'plate_has_active_order' => 'This car (:plate) already has an active order #:id.',
+    'plate_recently_ordered' => 'Order #:id for this car (:plate) was accepted recently.',
 ];

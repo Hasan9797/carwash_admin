@@ -37,7 +37,7 @@
                 <th class="px-4 py-3">{{ __('cars.plate_number') }}</th>
                 <th class="px-4 py-3">{{ __('cars.camera_id') }}</th>
                 <th class="px-4 py-3">{{ __('cars.detected_at') }}</th>
-                <th class="px-4 py-3">{{ __('cars.order_status') }}</th>
+                <th class="px-4 py-3">{{ __('cars.order') }}</th>
                 <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
             </x-slot>
 
@@ -68,9 +68,6 @@
             @endforeach
 
             @foreach($cars as $car)
-                @php
-                    $displayOrder = $car->order ?? ($activeOrdersByPlate[$car->plate_number] ?? null);
-                @endphp
                 <tr class="hover:bg-table-hover transition-colors">
                     <td class="px-4 py-3 text-xs text-muted">#{{ $car->id }}</td>
                     <td class="px-4 py-3">
@@ -83,9 +80,9 @@
                         {{ $car->detected_at ? format_datetime($car->detected_at) : '—' }}
                     </td>
                     <td class="px-4 py-3">
-                        @if($displayOrder)
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border {{ $displayOrder->status->badgeClass() }}">
-                                #{{ $displayOrder->id }}: {{ $displayOrder->status->label() }}
+                        @if($car->order)
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success-soft text-success border border-success/30">
+                                #{{ $car->order->id }}
                             </span>
                         @else
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-warning-soft text-warning border border-warning/30">

@@ -17,7 +17,7 @@ return [
     'unknown' => 'Unknown',
     'no_image' => 'No image',
     'view_image' => 'View image',
-    'order_status' => 'Order Status',
+    'order' => 'Order',
     'no_order' => 'No order placed',
     'open_order_btn' => 'Open order',
     'view_details' => 'Details',

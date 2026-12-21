@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Category;
@@ -65,7 +64,6 @@ test('authenticated user sees Russian UI when locale is set to ru', function () 
     Order::factory()->create([
         'category_id' => $category->id,
         'region_id' => $this->region->id,
-        'status' => OrderStatus::IN_PROGRESS,
     ]);
 
     $this->admin->update(['locale' => 'ru']);
@@ -77,7 +75,7 @@ test('authenticated user sees Russian UI when locale is set to ru', function () 
 
     $dashboard->assertStatus(200);
     $dashboard->assertSee('Панель управления');
-    $dashboard->assertSee('Все заказы');
+    $dashboard->assertSee('Заказы, принятые сегодня');
     $dashboard->assertSee('Количество мойщиков');
 
     // Orders index in Russian
@@ -88,7 +86,6 @@ test('authenticated user sees Russian UI when locale is set to ru', function () 
     $orders->assertStatus(200);
     $orders->assertSee('Заказы');
     $orders->assertSee('Список заказов');
-    $orders->assertSee('В процессе'); // Russian OrderStatus label
 
     // Users index in Russian
     $users = $this->actingAs($this->admin)
@@ -205,7 +202,6 @@ test('locale can be switched to uz_Cyrl and user sees Uzbek Cyrillic UI', functi
     Order::factory()->create([
         'category_id' => $category->id,
         'region_id' => $this->region->id,
-        'status' => OrderStatus::IN_PROGRESS,
     ]);
 
     // Dashboard in uz_Cyrl
@@ -215,7 +211,7 @@ test('locale can be switched to uz_Cyrl and user sees Uzbek Cyrillic UI', functi
 
     $dashboard->assertStatus(200);
     $dashboard->assertSee('Бошқарув панели');
-    $dashboard->assertSee('Барча заказлар');
+    $dashboard->assertSee('Бугун қабул қилинган заказлар');
     $dashboard->assertSee('Ювувчилар сони');
 
     // Orders index in uz_Cyrl
@@ -226,7 +222,6 @@ test('locale can be switched to uz_Cyrl and user sees Uzbek Cyrillic UI', functi
     $orders->assertStatus(200);
     $orders->assertSee('Заказлар');
     $orders->assertSee('Заказлар рўйхати');
-    $orders->assertSee('Жараёнда');
     $orders->assertSee('Стандарт ювиш');
     $orders->assertSee('сўм');
 

@@ -35,12 +35,12 @@ class CarService
 
         $created = $this->pendingCars->remember($plate, $regionId, $dto->cameraId, $detectedAt);
 
-        if ($created) {
-            // Javob kameraga qaytgandan keyin yuboriladi: Telegram sekin bo'lsa ham webhook kechikmaydi
-            dispatch(fn () => rescue(fn () => $this->telegramNotifications->notifyCarEntered(
-                $plate, $regionId, $dto->cameraId, $detectedAt
-            )))->afterResponse();
-        }
+        // Kamera xabarnomasi o'chirilgan: adminlarga endi zakaz yaratilganda xabar boradi (OrderService::create).
+        // if ($created) {
+        //     dispatch(fn () => rescue(fn () => $this->telegramNotifications->notifyCarEntered(
+        //         $plate, $regionId, $dto->cameraId, $detectedAt
+        //     )))->afterResponse();
+        // }
 
         Log::channel('camera')->info($created ? 'Camera car queued' : 'Camera duplicate skipped', [
             'plate_number' => $plate,

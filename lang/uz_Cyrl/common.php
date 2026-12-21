@@ -37,7 +37,6 @@ return [
     'all_branches' => 'Барча филиаллар',
     'all_services' => 'Барча хизматлар',
     'all_washers' => 'Барча ювувчилар',
-    'all_statuses' => 'Барча статуслар',
     'export_excel' => 'Excel юклаб олиш',
     'filter' => 'Филтрлаш',
     'active' => 'Фаол',
@@ -79,7 +78,5 @@ return [
     'region_cannot_delete' => 'Филиални ўчириб бўлмади.',
     'region_cannot_delete_has_relations' => 'Ушбу филиалга боғланган заказлар ёки ходимлар мавжуд бўлгани учун уни ўчириб бўлмайди.',
 
-    'order_created' => 'Заказ (#:id) муваффақиятли яратилди.',
-    'order_status_updated' => 'Заказ ҳолати муваффақиятли янгиланди.',
-    'order_status_failed' => 'Заказ топилмади ёки статус ўзгартирилмади.',
+    'order_created' => 'Заказ (#:id) қабул қилинди.',
 ];

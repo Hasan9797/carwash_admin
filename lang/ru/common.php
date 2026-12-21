@@ -37,7 +37,6 @@ return [
     'all_branches' => 'Все филиалы',
     'all_services' => 'Все услуги',
     'all_washers' => 'Все мойщики',
-    'all_statuses' => 'Все статусы',
     'export_excel' => 'Экспорт в Excel',
     'filter' => 'Фильтровать',
     'active' => 'Активный',
@@ -79,7 +78,5 @@ return [
     'region_cannot_delete' => 'Не удалось удалить филиал.',
     'region_cannot_delete_has_relations' => 'Невозможно удалить филиал, так как к нему привязаны сотрудники или заказы.',
 
-    'order_created' => 'Заказ (#:id) успешно создан.',
-    'order_status_updated' => 'Статус заказа успешно обновлен.',
-    'order_status_failed' => 'Заказ не найден или статус не был изменен.',
+    'order_created' => 'Заказ (#:id) принят.',
 ];

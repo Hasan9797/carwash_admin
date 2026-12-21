@@ -17,7 +17,7 @@ return [
     'unknown' => 'Номаълум',
     'no_image' => 'Расм йўқ',
     'view_image' => 'Расмни кўриш',
-    'order_status' => 'Заказ ҳолати',
+    'order' => 'Заказ',
     'no_order' => 'Заказ берилмаган',
     'open_order_btn' => 'Заказ очиш',
     'view_details' => 'Батафсил',

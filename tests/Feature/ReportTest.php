@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Region;
@@ -19,34 +18,31 @@ test('report by category calculates group totals at database level', function ()
     $catVip = Category::factory()->create(['name' => 'VIP', 'price' => 100000]);
     $catStandard = Category::factory()->create(['name' => 'Standard', 'price' => 50000]);
 
-    // 2 ta VIP zakaz (DONE)
+    // 2 ta VIP zakaz
     Order::factory()->count(2)->create([
         'region_id' => $region->id,
         'operator_id' => $operator->id,
         'washer_id' => $washer->id,
         'category_id' => $catVip->id,
         'price' => 100000,
-        'status' => OrderStatus::DONE,
     ]);
 
-    // 1 ta Standard zakaz (DONE)
+    // 1 ta Standard zakaz
     Order::factory()->create([
         'region_id' => $region->id,
         'operator_id' => $operator->id,
         'washer_id' => $washer->id,
         'category_id' => $catStandard->id,
         'price' => 50000,
-        'status' => OrderStatus::DONE,
     ]);
 
-    // 1 ta NEW zakaz (hisobotga kirmasligi kerak)
+    // Yana 1 ta VIP zakaz
     Order::factory()->create([
         'region_id' => $region->id,
         'operator_id' => $operator->id,
         'washer_id' => $washer->id,
         'category_id' => $catVip->id,
         'price' => 100000,
-        'status' => OrderStatus::NEW,
     ]);
 
     $response = $this->actingAs($admin)->get('/reports/category');
@@ -54,7 +50,7 @@ test('report by category calculates group totals at database level', function ()
     $response->assertStatus(200)
         ->assertSee('VIP')
         ->assertSee('Standard')
-        ->assertSee('250 000 so&#039;m', false); // 100k*2 + 50k = 250k
+        ->assertSee('350 000 so&#039;m', false); // 100k*3 + 50k = 350k
 });
 
 test('report by region executes properly and groups without sql json errors', function () {
@@ -70,7 +66,6 @@ test('report by region executes properly and groups without sql json errors', fu
         'washer_id' => $washer->id,
         'category_id' => $cat->id,
         'price' => 80000,
-        'status' => OrderStatus::DONE,
     ]);
 
     $response = $this->actingAs($admin)->get('/reports/region');
@@ -97,7 +92,6 @@ test('report by operator and washer execute without sql grouping errors', functi
         'washer_id' => $washer->id,
         'category_id' => $cat->id,
         'price' => 45000,
-        'status' => OrderStatus::DONE,
     ]);
 
     $this->actingAs($admin)->get('/reports/operator')
@@ -138,7 +132,6 @@ test('report category defaults to today 00:00 to 23:59 when dates are omitted or
         'washer_id' => $washer->id,
         'category_id' => $catTodayR1->id,
         'price' => 50000,
-        'status' => OrderStatus::DONE,
         'created_at' => Carbon::today()->startOfDay()->addSecond(),
     ]);
 
@@ -149,7 +142,6 @@ test('report category defaults to today 00:00 to 23:59 when dates are omitted or
         'washer_id' => $washer->id,
         'category_id' => $catTodayR2->id,
         'price' => 70000,
-        'status' => OrderStatus::DONE,
         'created_at' => Carbon::today()->endOfDay()->subMinute(),
     ]);
 
@@ -160,7 +152,6 @@ test('report category defaults to today 00:00 to 23:59 when dates are omitted or
         'washer_id' => $washer->id,
         'category_id' => $catYesterdayR1->id,
         'price' => 90000,
-        'status' => OrderStatus::DONE,
         'created_at' => Carbon::yesterday()->setHour(23)->setMinute(50),
     ]);
 

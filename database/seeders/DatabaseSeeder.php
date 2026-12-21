@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Models\Car;
 use App\Models\Category;
@@ -198,31 +197,7 @@ class DatabaseSeeder extends Seeder
         }
 
         // 5. 20 ta Demo Order
-        $orderStatuses = [
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::DONE,
-            OrderStatus::IN_PROGRESS,
-            OrderStatus::IN_PROGRESS,
-            OrderStatus::IN_PROGRESS,
-            OrderStatus::NEW,
-            OrderStatus::NEW,
-            OrderStatus::NEW,
-            OrderStatus::CANCELLED,
-            OrderStatus::CANCELLED,
-        ];
-
         for ($i = 0; $i < 20; $i++) {
-            $status = $orderStatuses[$i];
             $category = $categories->random();
             $operator = $operators->random();
             $washer = $washers->random();
@@ -236,17 +211,6 @@ class DatabaseSeeder extends Seeder
             $daysAgo = $i < 6 ? 0 : ($i % 6);
             $createdAt = Carbon::today()->subDays($daysAgo)->setHour(rand(8, 20))->setMinute(rand(0, 59));
 
-            $startedAt = null;
-            $finishedAt = null;
-
-            if ($status === OrderStatus::IN_PROGRESS || $status === OrderStatus::DONE) {
-                $startedAt = (clone $createdAt)->addMinutes(rand(5, 15));
-            }
-
-            if ($status === OrderStatus::DONE) {
-                $finishedAt = (clone $startedAt)->addMinutes(rand(25, 50));
-            }
-
             $order = Order::create([
                 'plate_number' => $plateNumber,
                 'category_id' => $category->id,
@@ -256,11 +220,8 @@ class DatabaseSeeder extends Seeder
                 'washer_phone' => $washer->phone,
                 'region_id' => $region->id,
                 'price' => $category->price,
-                'status' => $status,
-                'started_at' => $startedAt,
-                'finished_at' => $finishedAt,
                 'created_at' => $createdAt,
-                'updated_at' => $finishedAt ?? $startedAt ?? $createdAt,
+                'updated_at' => $createdAt,
             ]);
 
             $car?->update(['order_id' => $order->id, 'region_id' => $order->region_id]);

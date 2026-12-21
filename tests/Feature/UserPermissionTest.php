@@ -2,10 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Enums\OrderStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\OrderCreateRequest;
-use App\Http\Requests\OrderStatusUpdateRequest;
 use App\Models\Car;
 use App\Models\Category;
 use App\Models\Order;
@@ -502,7 +500,7 @@ test('user edit form displays all fields including login and deactivating user u
         ->assertSee('bg-success-soft text-success border-success/30', false);
 });
 
-test('operator sees and updates status only for orders belonging to their own region', function () {
+test('operator sees only orders belonging to their own region', function () {
     $category = Category::factory()->create();
     $otherRegion = Region::create([
         'name_uz' => 'Yakkasaroy Filiali',
@@ -516,7 +514,6 @@ test('operator sees and updates status only for orders belonging to their own re
         'washer_id' => $this->washer->id,
         'region_id' => $this->region->id,
         'price' => $category->price,
-        'status' => OrderStatus::NEW,
     ]);
 
     $otherOrder = Order::create([
@@ -526,7 +523,6 @@ test('operator sees and updates status only for orders belonging to their own re
         'washer_id' => $this->washer->id,
         'region_id' => $otherRegion->id,
         'price' => $category->price,
-        'status' => OrderStatus::NEW,
     ]);
 
     // Operator faqat o'z filialidagi zakasni ko'radi
@@ -536,46 +532,12 @@ test('operator sees and updates status only for orders belonging to their own re
         ->assertSee('01O111AA')
         ->assertDontSee('01X999BB');
 
-    // Admin esa barcha filiallardagi zakaslarni ko'radi, lekin o'zgartirish tugmalari ko'rinmaydi
+    // Admin esa barcha filiallardagi zakaslarni ko'radi
     $this->actingAs($this->admin)
         ->get(route('orders.index'))
         ->assertOk()
         ->assertSee('01O111AA')
-        ->assertSee('01X999BB')
-        ->assertDontSee(route('orders.status', $ownOrder->id), false);
-
-    // Admin zakas statusini o'zgartira olmaydi (403)
-    $this->actingAs($this->admin)
-        ->patch(route('orders.status', $ownOrder->id), [
-            'status' => OrderStatus::IN_PROGRESS->value,
-        ])
-        ->assertForbidden();
-
-    expect($ownOrder->fresh()->status)->toBe(OrderStatus::NEW);
-
-    $adminStatusRequest = OrderStatusUpdateRequest::create("/orders/{$ownOrder->id}/status", 'PATCH');
-    $adminStatusRequest->setUserResolver(fn () => $this->admin);
-    expect($adminStatusRequest->authorize())->toBeFalse();
-
-    $operatorStatusRequest = OrderStatusUpdateRequest::create("/orders/{$ownOrder->id}/status", 'PATCH');
-    $operatorStatusRequest->setUserResolver(fn () => $this->operator);
-    expect($operatorStatusRequest->authorize())->toBeTrue();
-
-    // Operator boshqa filial zakasini statusini o'zgartira olmaydi (403)
-    $this->actingAs($this->operator)
-        ->patch(route('orders.status', $otherOrder->id), [
-            'status' => OrderStatus::IN_PROGRESS->value,
-        ])
-        ->assertForbidden();
-
-    // O'z filialidagi zakasni esa o'zgartira oladi
-    $this->actingAs($this->operator)
-        ->patch(route('orders.status', $ownOrder->id), [
-            'status' => OrderStatus::IN_PROGRESS->value,
-        ])
-        ->assertRedirect();
-
-    expect($ownOrder->fresh()->status)->toBe(OrderStatus::IN_PROGRESS);
+        ->assertSee('01X999BB');
 });
 
 test('admin can set Telegram access on admin users while operator-supplied values are ignored', function () {

@@ -40,7 +40,7 @@ class ReportService
     public function calculateRevenueSplit(float|int $totalAmount): array
     {
         $total = (float) $totalAmount;
-        $percent = (int) config('carwash.washer_share_percent', 50);
+        $percent = (int) config('carwash.washer_share_percent', 40);
         $washersShare = (float) round($total * $percent / 100);
         $ownerProfit = (float) round($total - $washersShare);
 
