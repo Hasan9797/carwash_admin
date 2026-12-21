@@ -57,7 +57,13 @@
                             {{ __('cars.no_order') }}
                         </span>
                     </td>
-                    <td class="px-4 py-3"></td>
+                    <td class="px-4 py-3 text-right">
+                        @if(auth()->user()->isOperator())
+                            <a href="{{ route('orders.create', ['plate' => $pending['plate_number']]) }}">
+                                <x-button variant="primary" size="sm">{{ __('cars.open_order_btn') }}</x-button>
+                            </a>
+                        @endif
+                    </td>
                 </tr>
             @endforeach
 

@@ -196,11 +196,15 @@
 
     @push('scripts')
     <script>
+        @php
+            $isFromCamera = collect($pendingCars)->contains('plate_number', $requestedPlate);
+            $defaultMode = ($requestedPlate !== '' ? $isFromCamera : (bool) $pendingCars) ? 'camera' : 'manual';
+        @endphp
         function orderCreateForm() {
             return {
-                plateMode: @json(old('plate_mode', $pendingCars ? 'camera' : 'manual')),
-                selectedPlate: @json(old('plate_mode') === 'camera' ? old('plate_number', '') : ''),
-                manualPlate: @json(old('plate_number', '')),
+                plateMode: @json(old('plate_mode', $defaultMode)),
+                selectedPlate: @json(old('plate_mode') === 'camera' ? old('plate_number', '') : ($isFromCamera ? $requestedPlate : '')),
+                manualPlate: @json(old('plate_number', $requestedPlate)),
                 selectedCategory: @json(old('category_id', (string)($categories->first()?->id ?? ''))),
                 categoriesPrices: @json($categoriesPrices),
                 pendingCars: @json($pendingCars),

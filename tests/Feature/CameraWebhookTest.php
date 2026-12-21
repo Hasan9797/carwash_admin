@@ -156,3 +156,14 @@ test('cars page lists pending plates from redis for the user region', function (
         ->assertSee('01B888BB')
         ->assertDontSee('01K123LM');
 });
+
+test('operator opens the order form with the plate chosen on the cars page', function () {
+    app(PendingCarStore::class)->remember('01K123LM', $this->region->id, null, now());
+    $operator = User::factory()->operator()->create(['region_id' => $this->region->id]);
+    $link = route('orders.create', ['plate' => '01K123LM']);
+
+    $this->actingAs($operator)->get(route('cars.index'))->assertSee($link, false);
+    $this->actingAs($operator)->get($link)->assertOk()->assertSee('selectedPlate: "01K123LM"', false);
+    $this->actingAs($operator)->get(route('orders.create', ['plate' => '<b>']))->assertOk()->assertViewHas('requestedPlate', '');
+    $this->actingAs(User::factory()->admin()->create())->get(route('cars.index'))->assertDontSee($link, false);
+});

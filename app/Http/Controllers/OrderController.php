@@ -9,6 +9,7 @@ use App\Enums\OrderStatus;
 use App\Http\Controllers\Concerns\NormalizesPlateSearch;
 use App\Http\Requests\OrderCreateRequest;
 use App\Http\Requests\OrderStatusUpdateRequest;
+use App\Models\Car;
 use App\Models\User;
 use App\Services\CarService;
 use App\Services\CategoryService;
@@ -94,12 +95,17 @@ class OrderController extends Controller
             : new Collection;
         $pendingCars = $this->carService->getPending((int) $creator->region_id);
 
+        // Cars sahifasidagi "Zakaz ochish" tugmasi raqamni shu yerga yuboradi
+        $requestedPlate = Car::normalizePlateNumber($request->string('plate')->toString());
+        $requestedPlate = preg_match(Car::PLATE_PATTERN, $requestedPlate) ? $requestedPlate : '';
+
         $categoriesPrices = $categories->pluck('price', 'id')->map(fn ($p) => (float) $p)->all();
 
         return view('orders.create', [
             'categories' => $categories,
             'washers' => $washers,
             'pendingCars' => $pendingCars,
+            'requestedPlate' => $requestedPlate,
             'categoriesPrices' => $categoriesPrices,
             'operatorRegion' => $creator?->region,
         ]);
