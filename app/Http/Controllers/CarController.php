@@ -34,6 +34,7 @@ class CarController extends Controller
 
         return view('cars.index', [
             'cars' => $cars,
+            'pendingCars' => $cars->onFirstPage() ? $this->carService->getPendingForList($regionId, $search) : [],
             'search' => $search,
             'activeOrdersByPlate' => $activeOrdersByPlate,
         ]);

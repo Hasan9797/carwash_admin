@@ -57,7 +57,11 @@ test('plate with symbols other than latin letters and digits is rejected', funct
 test('ip that is not attached to any region is forbidden', function () {
     $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
         ->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])
-        ->assertForbidden();
+        ->assertForbidden()
+        ->assertExactJson([
+            'status' => 'error',
+            'message' => 'Kamera IP manzili (8.8.8.8) hech bir regionga biriktirilmagan.',
+        ]);
 
     expect(app(PendingCarStore::class)->all($this->region->id))->toBeEmpty();
 });
@@ -124,4 +128,31 @@ test('telegram admin chat ids are cached and cleared only when an admin changes'
     $admin->delete();
     expect(Cache::has(User::CACHE_KEY_TELEGRAM_ALLOWED_ADMINS))->toBeFalse()
         ->and($service->getTelegramAdminChatIds())->toBe([]);
+});
+
+test('server error on the api is returned without exception details', function () {
+    config(['app.debug' => true]);
+    $this->mock(RegionService::class)
+        ->shouldReceive('regionsGetCameraIps')
+        ->andThrow(new RuntimeException('Connection refused [tcp://127.0.0.1:6379]'));
+
+    $this->postJson('/api/camera/anpr', ['plate_number' => '01A777AA'])
+        ->assertInternalServerError()
+        ->assertExactJson(['status' => 'error', 'message' => 'Serverda xatolik yuz berdi.']);
+});
+
+test('cars page lists pending plates from redis for the user region', function () {
+    $other = Region::factory()->create(['camera_ip' => '10.0.0.7']);
+    app(PendingCarStore::class)->remember('01K123LM', $this->region->id, null, now());
+    app(PendingCarStore::class)->remember('01B888BB', $other->id, null, now());
+
+    $this->actingAs(User::factory()->operator()->create(['region_id' => $this->region->id]))
+        ->get(route('cars.index'))
+        ->assertSee('01K123LM')
+        ->assertDontSee('01B888BB');
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('cars.index', ['search' => '888']))
+        ->assertSee('01B888BB')
+        ->assertDontSee('01K123LM');
 });

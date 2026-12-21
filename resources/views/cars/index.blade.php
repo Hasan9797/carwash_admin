@@ -31,7 +31,7 @@
     </x-card>
 
     <x-card class="p-0">
-        <x-table :empty="$cars->isEmpty()" emptyText="{{ __('cars.empty_cars') }}">
+        <x-table :empty="$cars->isEmpty() && empty($pendingCars)" emptyText="{{ __('cars.empty_cars') }}">
             <x-slot name="head">
                 <th class="px-4 py-3">ID</th>
                 <th class="px-4 py-3">{{ __('cars.plate_number') }}</th>
@@ -40,6 +40,26 @@
                 <th class="px-4 py-3">{{ __('cars.order_status') }}</th>
                 <th class="px-4 py-3 text-right">{{ __('common.actions') }}</th>
             </x-slot>
+
+            {{-- Redis dagi, hali zakaz qilinmagan mashinalar --}}
+            @foreach($pendingCars as $pending)
+                <tr class="hover:bg-table-hover transition-colors">
+                    <td class="px-4 py-3 text-xs text-muted">—</td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center font-mono font-bold tracking-wider px-2.5 py-1 rounded bg-surface-2 text-content text-xs border border-border shadow-2xs">
+                            {{ $pending['plate_number'] }}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-xs font-mono text-muted">{{ $pending['camera_id'] }}</td>
+                    <td class="px-4 py-3 text-xs text-muted">{{ $pending['time'] }}</td>
+                    <td class="px-4 py-3">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-warning-soft text-warning border border-warning/30">
+                            {{ __('cars.no_order') }}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3"></td>
+                </tr>
+            @endforeach
 
             @foreach($cars as $car)
                 @php

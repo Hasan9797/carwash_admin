@@ -7,6 +7,7 @@ namespace App\Services;
 use App\DTO\CarWebhookDTO;
 use App\Models\Car;
 use App\Models\Order;
+use App\Models\Region;
 use App\Repositories\Contracts\CarRepositoryInterface;
 use App\Services\Telegram\TelegramCarNotificationService;
 use Carbon\Carbon;
@@ -98,6 +99,24 @@ class CarService
                 'camera_id' => $car['camera_id'] ?? 'Kamera',
                 'time' => Carbon::parse($car['last_seen'])->setTimezone((string) config('app.timezone'))->format('H:i'),
             ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Mashinalar sahifasi uchun Redis dagi kutayotganlar. `$regionId` null bo'lsa, barcha regionlar.
+     *
+     * @return list<array{plate_number: string, camera_id: string, time: string}>
+     */
+    public function getPendingForList(?int $regionId, ?string $search = null): array
+    {
+        $regionIds = $regionId !== null ? collect([$regionId]) : Region::query()->pluck('id');
+        $needle = Car::normalizePlateNumber((string) $search);
+
+        return $regionIds
+            ->flatMap(fn (int $id): array => $this->getPending($id))
+            ->filter(fn (array $car): bool => str_contains($car['plate_number'], $needle))
+            ->sortByDesc('time')
             ->values()
             ->all();
     }

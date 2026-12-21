@@ -8,6 +8,7 @@ use App\Services\RegionService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Response;
 
 class CameraIpWhitelist
 {
@@ -21,7 +22,11 @@ class CameraIpWhitelist
 
         if ($regionId === null) {
             Log::channel('camera')->warning('camera.ip.denied', ['ip' => $request->ip()]);
-            abort(403);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => "Kamera IP manzili ({$request->ip()}) hech bir regionga biriktirilmagan.",
+            ], Response::HTTP_FORBIDDEN);
         }
 
         $request->attributes->set('camera_region_id', (int) $regionId);
