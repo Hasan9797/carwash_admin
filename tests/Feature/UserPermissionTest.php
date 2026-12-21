@@ -608,3 +608,21 @@ test('admin can set Telegram access on admin users while operator-supplied value
         ->assertOk()
         ->assertSee('name="telegram_allowed"', false);
 });
+
+test('branch is required for operators and washers but not for admins', function (UserRole $role) {
+    $this->actingAs($this->admin)->post(route('users.store'), [
+        'name' => 'Filialsiz',
+        'email' => 'filialsiz_login',
+        'role' => $role->value,
+        'password' => 'secret123',
+    ])->assertSessionHasErrors(['region_id']);
+
+    $this->actingAs($this->admin)->put(route('users.update', $this->washer->id), [
+        'name' => $this->washer->name,
+        'email' => 'filialsiz_login',
+        'role' => $role->value,
+        'region_id' => '',
+    ])->assertSessionHasErrors(['region_id']);
+
+    $this->assertDatabaseMissing('users', ['name' => 'Filialsiz']);
+})->with([UserRole::OPERATOR, UserRole::WASHER]);

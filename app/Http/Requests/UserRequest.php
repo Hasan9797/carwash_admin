@@ -13,6 +13,11 @@ class UserRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        // Operator yaratgan/tahrirlagan user doim o'z filialiga tushadi
+        if ($this->user()?->isOperator()) {
+            $this->merge(['region_id' => $this->user()->region_id]);
+        }
+
         $phone = $this->input('phone');
         if ($phone === null || (is_string($phone) && trim($phone) === '')) {
             return;
@@ -56,6 +61,7 @@ class UserRequest extends FormRequest
 
         $roleValue = (int) $this->input('role');
         $requiresLogin = in_array($roleValue, [UserRole::ADMIN->value, UserRole::OPERATOR->value], true);
+        $requiresRegion = in_array($roleValue, [UserRole::OPERATOR->value, UserRole::WASHER->value], true);
 
         $rules = [
             'name' => ['required', 'string', 'max:255'],
@@ -73,7 +79,7 @@ class UserRequest extends FormRequest
                 'starts_with:998',
                 Rule::unique('users', 'phone')->ignore($userId),
             ],
-            'region_id' => ['nullable', 'integer', 'exists:regions,id'],
+            'region_id' => [$requiresRegion ? 'required' : 'nullable', 'integer', 'exists:regions,id'],
             'password' => ['nullable', 'string', 'min:6'],
             'is_active' => ['nullable', 'boolean'],
         ];
@@ -95,6 +101,7 @@ class UserRequest extends FormRequest
     {
         return [
             'email' => __('users.email'),
+            'region_id' => __('users.branch'),
         ];
     }
 }

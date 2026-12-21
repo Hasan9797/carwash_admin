@@ -95,7 +95,7 @@
                         </div>
                         <input type="hidden" name="region_id" value="{{ auth()->user()->region_id }}">
                     @else
-                        <x-select label="{{ __('users.branch') }}" name="region_id">
+                        <x-select label="{{ __('users.branch') }}" name="region_id" x-bind:required="role !== '{{ \App\Enums\UserRole::ADMIN->value }}'">
                             <option value="">{{ __('users.unassigned_branch') }}</option>
                             @foreach($regions as $reg)
                                 <option value="{{ $reg->id }}" {{ old('region_id', $user->region_id) == $reg->id ? 'selected' : '' }}>

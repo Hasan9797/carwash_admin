@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
+use App\Models\Region;
 use App\Models\User;
 
 test('stores and displays formatted phone input as a normalized number', function () {
@@ -11,6 +12,7 @@ test('stores and displays formatted phone input as a normalized number', functio
     $this->actingAs($admin)->post(route('users.store'), [
         'name' => 'Phone Format Washer',
         'role' => UserRole::WASHER->value,
+        'region_id' => Region::factory()->create()->id,
         'phone' => '+998 90 123-45-67',
     ])->assertRedirect(route('users.index'));
 
@@ -36,6 +38,7 @@ test('normalizes local phone numbers when updating a user', function () {
     $this->actingAs($admin)->put(route('users.update', $washer), [
         'name' => $washer->name,
         'role' => UserRole::WASHER->value,
+        'region_id' => Region::factory()->create()->id,
         'phone' => '999893328',
     ])->assertRedirect(route('users.index'));
 
@@ -53,6 +56,7 @@ test('rejects duplicate phone numbers after normalizing different input formats'
     $this->actingAs($admin)->post(route('users.store'), [
         'name' => 'Duplicate Phone Washer',
         'role' => UserRole::WASHER->value,
+        'region_id' => Region::factory()->create()->id,
         'phone' => '901234567',
     ])->assertSessionHasErrors(['phone']);
 
@@ -65,6 +69,7 @@ test('rejects invalid non-empty phone numbers', function () {
     $this->actingAs($admin)->post(route('users.store'), [
         'name' => 'Invalid Phone Washer',
         'role' => UserRole::WASHER->value,
+        'region_id' => Region::factory()->create()->id,
         'phone' => '+1 (555) 123-4567',
     ])->assertSessionHasErrors(['phone']);
 
